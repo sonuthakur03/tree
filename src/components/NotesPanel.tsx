@@ -1,16 +1,23 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { AppSettings, NoteClipEvent, NoteMeta } from "../types/ipc";
 
-export function NotesPanel() {
+interface Props {
+  registerFlush?: (fn: (() => Promise<void>) | null) => void;
+}
+
+export function NotesPanel({ registerFlush }: Props) {
   const [notes, setNotes] = useState<NoteMeta[]>([]);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [content, setContent] = useState("");
+  const [dirty, setDirty] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [vaultDir, setVaultDir] = useState("");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const latestRef = useRef({ path: selectedPath, content, dirty });
+  latestRef.current = { path: selectedPath, content, dirty };
 
   async function loadNotes() {
     try {
@@ -42,12 +49,44 @@ export function NotesPanel() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!registerFlush) return;
+    const flushFn = async () => {
+      const { path, content: body, dirty: isDirty } = latestRef.current;
+      if (path && isDirty) {
+        await invoke<NoteMeta>("notes_write", { path, content: body });
+      }
+    };
+    registerFlush(flushFn);
+    return () => {
+      registerFlush(null);
+      void flushFn();
+    };
+  }, [registerFlush]);
+
+  useEffect(() => {
+    if (!selectedPath || !dirty) return;
+    const timer = setTimeout(() => {
+      void invoke<NoteMeta>("notes_write", { path: selectedPath, content })
+        .then(() => {
+          setDirty(false);
+          setStatusMsg("Auto-saved");
+        })
+        .catch(() => {});
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [selectedPath, content, dirty]);
+
   async function openNote(path: string) {
     try {
       setErr(null);
+      if (selectedPath && dirty) {
+        await invoke<NoteMeta>("notes_write", { path: selectedPath, content });
+      }
       const body = await invoke<string>("notes_read", { path });
       setSelectedPath(path);
       setContent(body);
+      setDirty(false);
     } catch (e) {
       setErr(String(e));
     }
@@ -58,6 +97,7 @@ export function NotesPanel() {
     try {
       setErr(null);
       await invoke<NoteMeta>("notes_write", { path: selectedPath, content });
+      setDirty(false);
       setStatusMsg("Saved locally");
       await loadNotes();
     } catch (e) {
@@ -200,7 +240,10 @@ export function NotesPanel() {
         <section className="space-y-2 rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-3">
           <textarea
             value={content}
-            onChange={(e) => setContent(e.target.value)}
+            onChange={(e) => {
+              setContent(e.target.value);
+              setDirty(true);
+            }}
             rows={8}
             className="w-full resize-y rounded-2xl border border-[#E2D9CB] bg-[#FBF7F0] p-2.5 font-mono text-[12px] text-[#1F3A2B]"
           />

@@ -147,6 +147,18 @@ fn window_snap_nearest_edge(
 }
 
 #[tauri::command]
+fn app_quit(
+    app: AppHandle,
+    focus: State<'_, FocusController>,
+    music: State<'_, MusicController>,
+) -> Result<(), AppError> {
+    let _ = music.stop();
+    let _ = focus.stop();
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
 fn settings_get(db: State<'_, DbState>) -> Result<AppSettings, AppError> {
     db.get_settings()
 }
@@ -777,6 +789,7 @@ pub fn run() {
             window_get_state,
             toggle_sidebar_dock,
             window_snap_nearest_edge,
+            app_quit,
             settings_get,
             settings_update,
             notes_list,

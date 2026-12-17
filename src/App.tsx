@@ -122,7 +122,9 @@ export function App() {
   });
   const [activeTab, setActiveTab] = useState<TabId>("home");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [exiting, setExiting] = useState(false);
   const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const flushNoteRef = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     invoke<WindowState>("window_get_state").then(setWinState).catch(() => {});
@@ -147,6 +149,20 @@ export function App() {
       setWinState(next);
     } catch (err) {
       setErrorMsg(String(err));
+    }
+  }
+
+  async function handleSafeExit() {
+    if (exiting) return;
+    setExiting(true);
+    try {
+      if (flushNoteRef.current) {
+        await flushNoteRef.current();
+      }
+      await invoke("app_quit");
+    } catch (err) {
+      setErrorMsg(String(err));
+      setExiting(false);
     }
   }
 
@@ -327,6 +343,17 @@ export function App() {
           >
             {isRight ? "›" : "‹"}
           </button>
+
+          <button
+            type="button"
+            disabled={exiting}
+            onClick={() => void handleSafeExit()}
+            title="Save notes & exit Tree"
+            aria-label="Save notes and exit Tree"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#F4A582] bg-[#FDE2D2]/85 text-[14px] font-bold text-[#172B24] shadow-xs transition-colors hover:bg-[#E07A5F] hover:text-white disabled:opacity-50"
+          >
+            ✕
+          </button>
         </div>
       </header>
 
@@ -381,7 +408,13 @@ export function App() {
             onNavigate={setActiveTab}
           />
         )}
-        {activeTab === "notes" && <NotesPanel />}
+        {activeTab === "notes" && (
+          <NotesPanel
+            registerFlush={(fn) => {
+              flushNoteRef.current = fn;
+            }}
+          />
+        )}
         {activeTab === "music" && (
           <MusicPanel playback={playback} onStateChange={setPlayback} />
         )}
