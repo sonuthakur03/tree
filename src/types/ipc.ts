@@ -36,6 +36,8 @@ export interface AppSettings {
   toggleHotkey: string;
   clipHotkey: string;
   defaultAiModel: string;
+  aiProvider: string;
+  geminiApiKey: string | null;
   timerChimeEnabled: boolean;
 }
 

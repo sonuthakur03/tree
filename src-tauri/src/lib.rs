@@ -497,16 +497,30 @@ async fn ai_health_check(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn ai_chat_stream(
     app: AppHandle,
+    db: State<'_, DbState>,
     ai: State<'_, AiController>,
     http: State<'_, reqwest::Client>,
     request_id: String,
+    provider: Option<String>,
     model: String,
     messages: Vec<ChatMessage>,
 ) -> Result<(), AppError> {
-    ai.stream_chat(app, http.inner().clone(), request_id, model, messages)
-        .await
+    let settings = db.get_settings()?;
+    let active_provider = provider.unwrap_or(settings.ai_provider);
+    ai.stream_chat(
+        app,
+        http.inner().clone(),
+        request_id,
+        active_provider,
+        model,
+        settings.gemini_api_key,
+        settings.default_ai_model,
+        messages,
+    )
+    .await
 }
 
 #[tauri::command]

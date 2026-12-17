@@ -102,22 +102,20 @@ export function App() {
 
   if (winState.collapsed) {
     return (
-      <main
-        className="flex h-full w-full flex-col items-center justify-between bg-[#111214] py-3"
+      <button
+        type="button"
+        onClick={() => void updateDock(winState.edge, false)}
+        title="Click anywhere to expand Tree"
+        aria-label="Expand Tree sidebar"
+        className="flex h-full w-full cursor-pointer flex-col items-center justify-between bg-[#111214] py-3 text-left hover:bg-[#191B1F]"
         style={{
           borderLeft: winState.edge === "right" ? "1px solid #272A30" : "none",
           borderRight: winState.edge === "left" ? "1px solid #272A30" : "none",
         }}
       >
-        <button
-          type="button"
-          onClick={() => void updateDock(winState.edge, false)}
-          title="Expand Tree"
-          aria-label="Expand Tree sidebar"
-          className="flex h-8 w-8 items-center justify-center border border-[#272A30] bg-[#191B1F] text-xs font-medium text-[#ECEEF2] hover:border-[#E5A93C]"
-        >
+        <span className="flex h-7 w-7 items-center justify-center border border-[#272A30] bg-[#191B1F] text-xs font-medium text-[#ECEEF2]">
           {winState.edge === "right" ? "←" : "→"}
-        </button>
+        </span>
         <span
           className="tabular-nums text-[11px] font-medium tracking-widest text-[#8B92A0]"
           style={{ writingMode: "vertical-rl" }}
@@ -128,7 +126,7 @@ export function App() {
           title={focusState.active ? "Focus Mode: ON" : "Focus Mode: OFF"}
           className={`h-2.5 w-2.5 rounded-full ${focusState.active ? "bg-[#E5A93C]" : "bg-[#272A30]"}`}
         />
-      </main>
+      </button>
     );
   }
 
@@ -140,12 +138,16 @@ export function App() {
         borderRight: winState.edge === "left" ? "1px solid #272A30" : "none",
       }}
     >
-      {/* Top Status Bar (36px) */}
-      <header className="flex h-9 shrink-0 items-center justify-between border-b border-[#272A30] px-3">
+      {/* Top Status Bar (36px, draggable) */}
+      <header
+        data-tauri-drag-region
+        className="flex h-9 shrink-0 cursor-move items-center justify-between border-b border-[#272A30] px-3"
+      >
         <button
           type="button"
+          data-tauri-drag-region="false"
           onClick={() => setActiveTab(activeTab === "focus" ? "notes" : "focus")}
-          className="flex items-center gap-2 text-[12px] font-medium text-[#ECEEF2] hover:text-[#E5A93C]"
+          className="flex cursor-pointer items-center gap-2 text-[12px] font-medium text-[#ECEEF2] hover:text-[#E5A93C]"
         >
           <span
             className={`h-2 w-2 rounded-full ${focusState.active ? "bg-[#E5A93C]" : "bg-[#8B92A0]"}`}
@@ -153,9 +155,10 @@ export function App() {
           <span>Focus: {focusState.active ? "ON" : "OFF"}</span>
         </button>
 
-        <div className="flex items-center gap-1.5">
+        <div data-tauri-drag-region="false" className="flex items-center gap-1.5">
           <button
             type="button"
+            data-tauri-drag-region="false"
             onClick={() => void updateDock(winState.edge === "right" ? "left" : "right", false)}
             title={`Snap to ${winState.edge === "right" ? "left" : "right"} edge (Ctrl+Alt+D)`}
             className="border border-[#272A30] bg-[#191B1F] px-2 py-0.5 text-[11px] text-[#8B92A0] hover:text-[#ECEEF2]"
@@ -164,6 +167,7 @@ export function App() {
           </button>
           <button
             type="button"
+            data-tauri-drag-region="false"
             onClick={() => void updateDock(winState.edge, true)}
             title="Collapse to 44px pill"
             className="border border-[#272A30] bg-[#191B1F] px-2 py-0.5 text-[11px] text-[#8B92A0] hover:text-[#ECEEF2]"

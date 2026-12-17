@@ -20,7 +20,7 @@ pub enum DockEdge {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
     pub dock_edge: DockEdge,
     pub notes_vault_dir: Option<String>,
@@ -29,6 +29,8 @@ pub struct AppSettings {
     pub toggle_hotkey: String,
     pub clip_hotkey: String,
     pub default_ai_model: String,
+    pub ai_provider: String,
+    pub gemini_api_key: Option<String>,
     pub timer_chime_enabled: bool,
 }
 
@@ -41,7 +43,9 @@ impl Default for AppSettings {
             screenshot_dir: None,
             toggle_hotkey: "Ctrl+Alt+Space".to_string(),
             clip_hotkey: "Ctrl+Shift+S".to_string(),
-            default_ai_model: "dolphin-mistral:7b".to_string(),
+            default_ai_model: "qwen2.5:3b".to_string(),
+            ai_provider: "gemini".to_string(),
+            gemini_api_key: None,
             timer_chime_enabled: true,
         }
     }
@@ -57,6 +61,8 @@ pub struct AppSettingsPatch {
     pub toggle_hotkey: Option<String>,
     pub clip_hotkey: Option<String>,
     pub default_ai_model: Option<String>,
+    pub ai_provider: Option<String>,
+    pub gemini_api_key: Option<String>,
     pub timer_chime_enabled: Option<bool>,
 }
 
@@ -149,6 +155,19 @@ impl DbState {
         }
         if let Some(model) = patch.default_ai_model {
             current.default_ai_model = model;
+        }
+        if let Some(provider) = patch.ai_provider {
+            let p = provider.trim().to_lowercase();
+            if p == "gemini" || p == "ollama" {
+                current.ai_provider = p;
+            }
+        }
+        if let Some(key) = patch.gemini_api_key {
+            current.gemini_api_key = if key.trim().is_empty() {
+                None
+            } else {
+                Some(key.trim().to_string())
+            };
         }
         if let Some(chime) = patch.timer_chime_enabled {
             current.timer_chime_enabled = chime;
@@ -559,7 +578,8 @@ mod tests {
         let db = DbState::open_in_memory().expect("in-memory db should open");
         let initial = db.get_settings().expect("default settings");
         assert_eq!(initial.dock_edge, DockEdge::Right);
-        assert_eq!(initial.default_ai_model, "dolphin-mistral:7b");
+        assert_eq!(initial.ai_provider, "gemini");
+        assert_eq!(initial.default_ai_model, "qwen2.5:3b");
 
         let updated = db
             .update_settings(AppSettingsPatch {

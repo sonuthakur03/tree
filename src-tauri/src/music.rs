@@ -1,7 +1,19 @@
 use std::fs::File;
 use std::io::BufReader;
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+fn apply_no_window(cmd: &mut Command) {
+    #[cfg(target_os = "windows")]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+}
 use std::sync::{mpsc, Arc, Mutex};
 
 use rodio::{Decoder, OutputStream, Sink};
@@ -283,15 +295,18 @@ pub fn search_yt_dlp(query: &str, limit: u8) -> Result<Vec<TrackResult>, AppErro
         ));
     }
     let count = limit.clamp(1, 10);
-    let search_arg = format!("ytsearch{count}:{clean}");
+    let fetch_count = count.saturating_mul(2).clamp(2, 16);
+    let search_arg = format!("ytsearch{fetch_count}:{clean}");
 
-    let output = Command::new("yt-dlp")
-        .args([
-            "--dump-json",
-            "--flat-playlist",
-            "--no-warnings",
-            &search_arg,
-        ])
+    let mut cmd = Command::new("yt-dlp");
+    cmd.args([
+        "--dump-json",
+        "--flat-playlist",
+        "--no-warnings",
+        &search_arg,
+    ]);
+    apply_no_window(&mut cmd);
+    let output = cmd
         .output()
         .map_err(|e| AppError::Media(format!("Failed to invoke yt-dlp: {e}")))?;
 
@@ -301,7 +316,47 @@ pub fn search_yt_dlp(query: &str, limit: u8) -> Result<Vec<TrackResult>, AppErro
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    Ok(stdout.lines().filter_map(parse_yt_dlp_json_line).collect())
+    let parsed: Vec<TrackResult> = stdout.lines().filter_map(parse_yt_dlp_json_line).collect();
+    Ok(rank_official_tracks(parsed, count as usize))
+}
+
+/// Ranks tracks toward real/official artists (`- Topic`, `VEVO`, `Official`) and filters out long noise.
+pub fn rank_official_tracks(tracks: Vec<TrackResult>, limit: usize) -> Vec<TrackResult> {
+    let mut scored: Vec<(i32, TrackResult)> = tracks
+        .into_iter()
+        .filter(|t| {
+            t.duration_secs
+                .map(|d| (30..=900).contains(&d))
+                .unwrap_or(true)
+        })
+        .map(|mut t| {
+            let artist_low = t.artist.to_lowercase();
+            let title_low = t.title.to_lowercase();
+            let mut score = 0i32;
+
+            if t.artist.ends_with(" - Topic") {
+                score += 50;
+                t.artist = t.artist.trim_end_matches(" - Topic").to_string();
+            }
+            if artist_low.contains("vevo") || artist_low.contains("official") {
+                score += 35;
+            }
+            if title_low.contains("official audio") || title_low.contains("official music video") {
+                score += 20;
+            }
+            if title_low.contains("reaction")
+                || title_low.contains("10 hours")
+                || title_low.contains("nightcore")
+                || title_low.contains("slowed")
+            {
+                score -= 40;
+            }
+            (score, t)
+        })
+        .collect();
+
+    scored.sort_by_key(|(s, _)| std::cmp::Reverse(*s));
+    scored.into_iter().take(limit).map(|(_, t)| t).collect()
 }
 
 pub fn parse_yt_dlp_json_line(line: &str) -> Option<TrackResult> {
@@ -343,21 +398,23 @@ fn download_yt_audio(url: &str, cache_dir: &Path) -> Result<PathBuf, AppError> {
         return Err(AppError::Validation("Invalid YouTube URL".to_string()));
     }
     let out_tmpl = cache_dir.join("%(id)s.%(ext)s");
-    let output = Command::new("yt-dlp")
-        .args([
-            "-f",
-            "bestaudio[ext=m4a]/bestaudio/best",
-            "-x",
-            "--audio-format",
-            "mp3",
-            "--no-playlist",
-            "--no-warnings",
-            "--print",
-            "after_move:filepath",
-            "-o",
-            &out_tmpl.to_string_lossy(),
-            url,
-        ])
+    let mut cmd = Command::new("yt-dlp");
+    cmd.args([
+        "-f",
+        "bestaudio[ext=m4a]/bestaudio/best",
+        "-x",
+        "--audio-format",
+        "mp3",
+        "--no-playlist",
+        "--no-warnings",
+        "--print",
+        "after_move:filepath",
+        "-o",
+        &out_tmpl.to_string_lossy(),
+        url,
+    ]);
+    apply_no_window(&mut cmd);
+    let output = cmd
         .output()
         .map_err(|e| AppError::Media(format!("yt-dlp execution failed: {e}")))?;
 
@@ -415,5 +472,39 @@ mod tests {
             })
             .expect("queue add");
         assert_eq!(st2.queue.len(), 1);
+    }
+
+    #[test]
+    fn ranks_official_topic_artists_above_noise() {
+        let raw = vec![
+            TrackResult {
+                id: "1".into(),
+                kind: TrackKind::Youtube,
+                title: "Song (10 hours slowed)".into(),
+                artist: "RandomUploader".into(),
+                duration_secs: Some(36000),
+                source: "https://youtube.com/1".into(),
+            },
+            TrackResult {
+                id: "2".into(),
+                kind: TrackKind::Youtube,
+                title: "Song (Reaction)".into(),
+                artist: "Reactor".into(),
+                duration_secs: Some(210),
+                source: "https://youtube.com/2".into(),
+            },
+            TrackResult {
+                id: "3".into(),
+                kind: TrackKind::Youtube,
+                title: "Song (Official Audio)".into(),
+                artist: "Real Artist - Topic".into(),
+                duration_secs: Some(200),
+                source: "https://youtube.com/3".into(),
+            },
+        ];
+        let ranked = rank_official_tracks(raw, 5);
+        assert_eq!(ranked.len(), 2);
+        assert_eq!(ranked[0].id, "3");
+        assert_eq!(ranked[0].artist, "Real Artist");
     }
 }

@@ -7,8 +7,9 @@ use crate::db::DockEdge;
 use crate::error::AppError;
 
 pub const EXPANDED_WIDTH_PX: u32 = 360;
+pub const EXPANDED_HEIGHT_PX: u32 = 600;
 pub const COLLAPSED_WIDTH_PX: u32 = 44;
-pub const COLLAPSED_HEIGHT_PX: u32 = 220;
+pub const COLLAPSED_HEIGHT_PX: u32 = 180;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -58,7 +59,7 @@ impl WindowController {
     }
 }
 
-/// Pure geometry calculation for left/right edge docking in logical pixels.
+/// Pure geometry calculation for compact, vertically centered left/right docking in logical pixels.
 pub fn compute_dock_geometry(
     screen_w: f64,
     screen_h: f64,
@@ -73,17 +74,13 @@ pub fn compute_dock_geometry(
     let height = if collapsed {
         (COLLAPSED_HEIGHT_PX as f64).min(screen_h)
     } else {
-        screen_h
+        (EXPANDED_HEIGHT_PX as f64).min(screen_h)
     };
     let x = match edge {
         DockEdge::Left => 0.0,
         DockEdge::Right => (screen_w - width).max(0.0),
     };
-    let y = if collapsed {
-        ((screen_h - height) / 2.0).max(0.0)
-    } else {
-        0.0
-    };
+    let y = ((screen_h - height) / 2.0).max(0.0);
     (x, y, width, height)
 }
 
@@ -123,20 +120,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn dock_geometry_expanded_right_and_left() {
+    fn dock_geometry_expanded_compact_centered() {
         let (rx, ry, rw, rh) = compute_dock_geometry(1920.0, 1080.0, DockEdge::Right, false);
-        assert_eq!((rx, ry, rw, rh), (1560.0, 0.0, 360.0, 1080.0));
+        assert_eq!((rx, ry, rw, rh), (1560.0, 240.0, 360.0, 600.0));
 
         let (lx, ly, lw, lh) = compute_dock_geometry(1920.0, 1080.0, DockEdge::Left, false);
-        assert_eq!((lx, ly, lw, lh), (0.0, 0.0, 360.0, 1080.0));
+        assert_eq!((lx, ly, lw, lh), (0.0, 240.0, 360.0, 600.0));
     }
 
     #[test]
     fn dock_geometry_collapsed_pill_centered_vertically() {
         let (rx, ry, rw, rh) = compute_dock_geometry(1920.0, 1080.0, DockEdge::Right, true);
-        assert_eq!((rx, ry, rw, rh), (1876.0, 430.0, 44.0, 220.0));
+        assert_eq!((rx, ry, rw, rh), (1876.0, 450.0, 44.0, 180.0));
 
         let (lx, ly, lw, lh) = compute_dock_geometry(1920.0, 1080.0, DockEdge::Left, true);
-        assert_eq!((lx, ly, lw, lh), (0.0, 430.0, 44.0, 220.0));
+        assert_eq!((lx, ly, lw, lh), (0.0, 450.0, 44.0, 180.0));
     }
 }
