@@ -1,16 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --bg-parchment: #FBF7F0;
-  --bg-cream: #F4ECE0;
-  --bg-butter: #F9E4B7;
-  --bg-sage: #E6F0EA;
-  --bg-peach: #F3C4AE;
-  --border-warm: #E2D9CB;
-  --text-forest: #1F3A2B;
-  --text-moss: #5C6F63;
-  --accent-terracotta: #E07A5F;
-  --accent-leaf: #3D7A5A;
+  --bg-parchment: #FBF9F5;
+  --bg-cream: #F3EFE7;
+  --bg-mint: #DDF3E4;
+  --bg-peach: #FDE2D2;
+  --bg-lavender: #EDE4FF;
+  --bg-butter: #FEF3C7;
+  --border-warm: #E5DED2;
+  --text-forest: #172B24;
+  --text-moss: #5B6E65;
+  --accent-terracotta: #F4A582;
+  --accent-leaf: #2E7D5B;
 }
 
 * {
@@ -25,7 +26,7 @@ body,
   padding: 0;
   background: transparent;
   color: var(--text-forest);
-  font-family: "Segoe UI Variable", "Inter", system-ui, -apple-system, sans-serif;
+  font-family: "Nunito", ui-rounded, "Segoe UI Variable", system-ui, -apple-system, sans-serif;
   font-size: 13px;
   line-height: 1.45;
   overflow: hidden;
@@ -33,23 +34,36 @@ body,
 }
 
 .tabular-nums {
-  font-family: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+  font-family: "Nunito", ui-rounded, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
 @keyframes panelSlideIn {
   from {
     opacity: 0;
-    transform: translateX(10px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateY(0);
   }
 }
 
 .panel-slide {
   animation: panelSlideIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(2deg);
+  }
+}
+
+.botanical-float {
+  animation: floatSlow 8s ease-in-out infinite;
 }
 
 :focus-visible {

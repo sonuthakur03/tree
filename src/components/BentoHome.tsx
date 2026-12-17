@@ -112,31 +112,24 @@ export function BentoHome({
   const strokeDashoffset = circumference * (1 - progress);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3.5">
       {toast && (
-        <div className="rounded-full bg-[#DDF3E4] px-3 py-1 text-center text-[11px] font-semibold text-[#1F3A2B]">
+        <div className="rounded-full bg-[#DDF3E4] px-3 py-1 text-center text-[11px] font-bold text-[#172B24]">
           {toast}
         </div>
       )}
 
-      {/* Row 1: Circular Timer Ring + Pop-a-Bubble Presets */}
+      {/* Row 1: Circular Timer Ring + Pop-a-Bubble Time Circles */}
       <section className="flex items-center justify-between gap-3 px-1 py-1">
-        <div className="relative flex h-32 w-32 shrink-0 items-center justify-center">
-          <svg className="h-32 w-32 -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
-            <circle
-              cx="60"
-              cy="60"
-              r="52"
-              fill="#FBF7F0"
-              stroke="#F7CBB2"
-              strokeWidth="8"
-            />
+        <div className="relative flex h-34 w-34 shrink-0 items-center justify-center">
+          <svg className="h-34 w-34 -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="52" fill="#FFFFFF" stroke="#FAD2BB" strokeWidth="8" />
             <circle
               cx="60"
               cy="60"
               r="52"
               fill="none"
-              stroke="#E07A5F"
+              stroke="#E88D67"
               strokeWidth="8"
               strokeLinecap="round"
               strokeDasharray={circumference}
@@ -144,13 +137,13 @@ export function BentoHome({
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="tabular-nums text-[22px] font-bold tracking-tight text-[#1F3A2B]">
+            <span className="tabular-nums text-[26px] font-extrabold tracking-tight text-[#172B24]">
               {formatDuration(remaining)}
             </span>
             <button
               type="button"
               onClick={() => void toggleTimer()}
-              className="mt-1 cursor-pointer rounded-full bg-[#1F3A2B] px-4 py-1 text-[11px] font-semibold text-[#FBF7F0] hover:bg-[#3D7A5A]"
+              className="mt-1 cursor-pointer rounded-full bg-[#172B24] px-4 py-1 text-[11px] font-bold text-[#FBF9F5] shadow-xs hover:bg-[#2E7D5B]"
             >
               {timer.status === "running" ? "Pause" : timer.status === "paused" ? "Resume" : "Start"}
             </button>
@@ -158,7 +151,7 @@ export function BentoHome({
         </div>
 
         <div className="flex-1">
-          <div className="mb-2 text-[12px] font-semibold text-[#1F3A2B]">
+          <div className="mb-2.5 text-[12px] font-bold text-[#172B24]">
             Pop a bubble to set time
           </div>
           <div className="flex flex-wrap gap-2">
@@ -167,7 +160,7 @@ export function BentoHome({
                 key={m}
                 type="button"
                 onClick={() => void startBubbleMinutes(m)}
-                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-[#E2D9CB] bg-[#FBF7F0] text-[12px] font-semibold text-[#1F3A2B] shadow-xs transition-transform hover:scale-105 hover:bg-[#FDE2D2]"
+                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-[#E5DED2] bg-white/95 text-[12px] font-bold text-[#172B24] shadow-xs transition-transform hover:scale-105 hover:bg-[#FDE2D2]"
               >
                 {m}m
               </button>
@@ -176,8 +169,8 @@ export function BentoHome({
         </div>
       </section>
 
-      {/* Row 2: Mint Music Bento Card */}
-      <section className="rounded-3xl bg-[#DDF3E4] p-3.5 text-[#1F3A2B] shadow-xs">
+      {/* Row 2: Mint Music Bento Widget */}
+      <section className="rounded-[24px] bg-[#DDF3E4]/95 p-3.5 text-[#172B24] shadow-xs">
         <div className="mb-2.5 flex items-center justify-between">
           <div className="inline-flex rounded-full bg-[#CBEAD4] p-0.5">
             <button
@@ -186,8 +179,8 @@ export function BentoHome({
                 setMusicSourceTab("offline");
                 onNavigate("music");
               }}
-              className={`cursor-pointer rounded-full px-3 py-0.5 text-[11px] font-semibold ${
-                musicSourceTab === "offline" ? "bg-[#FBF7F0] shadow-2xs" : "text-[#426653]"
+              className={`cursor-pointer rounded-full px-3.5 py-0.5 text-[11px] font-bold ${
+                musicSourceTab === "offline" ? "bg-white shadow-2xs" : "text-[#426653]"
               }`}
             >
               Offline
@@ -198,8 +191,8 @@ export function BentoHome({
                 setMusicSourceTab("online");
                 onNavigate("music");
               }}
-              className={`cursor-pointer rounded-full px-3 py-0.5 text-[11px] font-semibold ${
-                musicSourceTab === "online" ? "bg-[#FBF7F0] shadow-2xs" : "text-[#426653]"
+              className={`cursor-pointer rounded-full px-3.5 py-0.5 text-[11px] font-bold ${
+                musicSourceTab === "online" ? "bg-white shadow-2xs" : "text-[#426653]"
               }`}
             >
               Online
@@ -208,7 +201,7 @@ export function BentoHome({
           <button
             type="button"
             onClick={() => onNavigate("music")}
-            className="cursor-pointer text-[11px] font-semibold text-[#3D7A5A] hover:underline"
+            className="cursor-pointer text-[11px] font-bold text-[#2E7D5B] hover:underline"
           >
             Library ›
           </button>
@@ -216,15 +209,15 @@ export function BentoHome({
 
         <div className="flex items-center justify-between gap-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#3D7A5A]">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2E7D5B] shadow-2xs">
               <div className="h-5 w-5 rounded-full bg-[#8AD1A8]" />
             </div>
             <div className="min-w-0">
-              <div className="truncate text-[13px] font-bold">
+              <div className="truncate text-[13px] font-extrabold">
                 {playback.currentTrack ? playback.currentTrack.title : "Rain on leaves"}
               </div>
-              <div className="truncate text-[11px] text-[#426653]">
-                {playback.currentTrack ? playback.currentTrack.artist : "Tap Online or Offline"}
+              <div className="truncate text-[11px] font-medium text-[#426653]">
+                {playback.currentTrack ? playback.currentTrack.artist : "From your Music folder"}
               </div>
             </div>
           </div>
@@ -234,7 +227,7 @@ export function BentoHome({
               type="button"
               onClick={() => onNavigate("music")}
               aria-label="Open music queue"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#FBF7F0] text-[11px] font-bold shadow-2xs"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white text-[11px] font-extrabold shadow-2xs"
             >
               ‹‹
             </button>
@@ -242,7 +235,7 @@ export function BentoHome({
               type="button"
               onClick={() => void togglePlay()}
               aria-label="Play or pause"
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#1F3A2B] text-[11px] font-bold text-[#FBF7F0] shadow-xs"
+              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-[#172B24] text-[12px] font-bold text-[#FBF9F5] shadow-xs"
             >
               {playback.status === "playing" ? "❚❚" : "▶"}
             </button>
@@ -250,60 +243,60 @@ export function BentoHome({
               type="button"
               onClick={() => void invoke("music_queue_next").then((s) => onPlaybackChange(s as PlaybackState)).catch(() => {})}
               aria-label="Next track"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#FBF7F0] text-[11px] font-bold shadow-2xs"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white text-[11px] font-extrabold shadow-2xs"
             >
               ››
             </button>
           </div>
         </div>
 
-        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#FBF7F0]/70">
+        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/80">
           <div
-            className="h-full rounded-full bg-[#3D7A5A] transition-all"
-            style={{ width: playback.status === "playing" ? "58%" : "22%" }}
+            className="h-full rounded-full bg-[#2E7D5B] transition-all"
+            style={{ width: playback.status === "playing" ? "58%" : "32%" }}
           />
         </div>
       </section>
 
       {/* Row 3: 2-Column Pastel Bento Tiles */}
-      <section className="grid grid-cols-2 gap-2.5">
+      <section className="grid grid-cols-2 gap-3">
         <button
           type="button"
           onClick={() => onNavigate("notes")}
-          className="cursor-pointer rounded-3xl bg-[#EDE4FF] p-3.5 text-left transition-transform hover:scale-[1.01]"
+          className="cursor-pointer rounded-[24px] bg-[#EDE4FF]/95 p-3.5 text-left shadow-xs transition-transform hover:scale-[1.01]"
         >
-          <div className="text-[13px] font-bold text-[#1F3A2B]">Quick note</div>
-          <p className="mt-1.5 line-clamp-3 text-[11px] leading-relaxed text-[#4E4566]">
+          <div className="text-[13px] font-extrabold text-[#172B24]">Quick note</div>
+          <p className="mt-1.5 line-clamp-3 text-[11px] font-medium leading-relaxed text-[#4E4566]">
             {latestNote}
           </p>
         </button>
 
-        <div className="flex flex-col justify-between rounded-3xl bg-[#FEF3C7] p-3.5">
+        <div className="flex flex-col justify-between rounded-[24px] bg-[#FEF3C7]/95 p-3.5 shadow-xs">
           <div>
-            <div className="text-[13px] font-bold text-[#1F3A2B]">Focus & AI</div>
-            <div className="mt-1.5 space-y-1 text-[11px] text-[#5C5331]">
+            <div className="text-[13px] font-extrabold text-[#172B24]">Focus & AI</div>
+            <div className="mt-2 space-y-1.5 text-[11px] font-semibold text-[#5C5331]">
               <button
                 type="button"
                 onClick={() => void toggleQuickFocus()}
-                className="flex w-full cursor-pointer items-center gap-1.5 text-left hover:underline"
+                className="flex w-full cursor-pointer items-center gap-2 text-left hover:underline"
               >
-                <span className="inline-block h-3 w-3 rounded border border-[#5C5331]" />
-                <span>{focusState.active ? "Focus Active (Stop)" : "Start Focus Mode"}</span>
+                <span className="inline-block h-3.5 w-3.5 rounded-md border border-[#5C5331]/60 bg-white/70" />
+                <span>{focusState.active ? "Focus Active" : "Start Focus"}</span>
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate("ai")}
-                className="flex w-full cursor-pointer items-center gap-1.5 text-left hover:underline"
+                className="flex w-full cursor-pointer items-center gap-2 text-left hover:underline"
               >
-                <span className="inline-block h-3 w-3 rounded border border-[#5C5331]" />
-                <span>Ask Gemini / Ollama</span>
+                <span className="inline-block h-3.5 w-3.5 rounded-md border border-[#5C5331]/60 bg-white/70" />
+                <span>Ask AI Assistant</span>
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate("news")}
-                className="flex w-full cursor-pointer items-center gap-1.5 text-left hover:underline"
+                className="flex w-full cursor-pointer items-center gap-2 text-left hover:underline"
               >
-                <span className="inline-block h-3 w-3 rounded border border-[#5C5331]" />
+                <span className="inline-block h-3.5 w-3.5 rounded-md border border-[#5C5331]/60 bg-white/70" />
                 <span>News & Markets</span>
               </button>
             </div>
@@ -311,7 +304,7 @@ export function BentoHome({
         </div>
       </section>
 
-      {/* Row 4: Quick Note Pill Input */}
+      {/* Row 4: Quick Note Pill Bar */}
       <div className="flex items-center gap-2 pt-0.5">
         <input
           type="text"
@@ -319,13 +312,13 @@ export function BentoHome({
           onChange={(e) => setQuickNote(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && void handleQuickNote()}
           placeholder="Write a note..."
-          className="flex-1 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-4 py-2 text-[12px] text-[#1F3A2B] placeholder-[#5C6F63]"
+          className="flex-1 rounded-full border border-[#E5DED2] bg-white/95 px-4 py-2 text-[12px] font-medium text-[#172B24] placeholder-[#5B6E65] shadow-2xs"
         />
         <button
           type="button"
           onClick={() => void handleQuickNote()}
           aria-label="Save quick note"
-          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#1F3A2B] text-[16px] font-bold text-[#FBF7F0] hover:bg-[#3D7A5A]"
+          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#172B24] text-[18px] font-bold text-[#FBF9F5] shadow-xs hover:bg-[#2E7D5B]"
         >
           +
         </button>

@@ -14,60 +14,84 @@ import type { DockEdge, FocusState, PlaybackState, WindowState } from "./types/i
 
 type TabId = "home" | "timer" | "music" | "notes" | "news" | "ai" | "focus";
 
-const BUBBLES: { id: TabId; label: string; bg: string }[] = [
-  { id: "home", label: "Bento", bg: "bg-[#E6F0EA]" },
-  { id: "timer", label: "Timer", bg: "bg-[#FDE2D2]" },
-  { id: "music", label: "Music", bg: "bg-[#DDF3E4]" },
-  { id: "notes", label: "Notes", bg: "bg-[#EDE4FF]" },
-  { id: "news", label: "News", bg: "bg-[#FEF3C7]" },
-  { id: "ai", label: "AI", bg: "bg-[#E0F2FE]" },
+const BUBBLES: { id: TabId; label: string; bubbleStyle: string }[] = [
+  {
+    id: "home",
+    label: "Home",
+    bubbleStyle: "bg-gradient-to-b from-[#EDF7F1] to-[#CFEAD9]",
+  },
+  {
+    id: "timer",
+    label: "Timer",
+    bubbleStyle: "bg-gradient-to-b from-[#FFF1E8] to-[#FBD5BE]",
+  },
+  {
+    id: "music",
+    label: "Music",
+    bubbleStyle: "bg-gradient-to-b from-[#E7FAF0] to-[#BCEFD4]",
+  },
+  {
+    id: "notes",
+    label: "Notes",
+    bubbleStyle: "bg-gradient-to-b from-[#F4EEFF] to-[#DECFFD]",
+  },
+  {
+    id: "news",
+    label: "News",
+    bubbleStyle: "bg-gradient-to-b from-[#FFF9E6] to-[#FCE59E]",
+  },
+  {
+    id: "ai",
+    label: "AI",
+    bubbleStyle: "bg-gradient-to-b from-[#EAF6FF] to-[#C5E5FC]",
+  },
 ];
 
 function BubbleIcon({ id }: { id: TabId }) {
-  const cls = "h-4 w-4 stroke-[#1F3A2B]";
+  const cls = "h-4 w-4 stroke-[#172B24]";
   switch (id) {
     case "home":
       return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2">
-          <rect x="3" y="3" width="8" height="8" rx="2" />
-          <rect x="13" y="3" width="8" height="5" rx="2" />
-          <rect x="13" y="10" width="8" height="11" rx="2" />
-          <rect x="3" y="13" width="8" height="8" rx="2" />
+        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="3" width="7.5" height="7.5" rx="2" />
+          <rect x="13.5" y="3" width="7.5" height="5" rx="2" />
+          <rect x="13.5" y="10.5" width="7.5" height="10.5" rx="2" />
+          <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" />
         </svg>
       );
     case "timer":
       return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2">
+        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="13" r="8" />
-          <path d="M12 9v4l2.5 2.5M9 2h6" />
+          <path d="M12 9v4l2.5 2M9.5 2.5h5" />
         </svg>
       );
     case "music":
       return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2">
-          <path d="M9 18V5l12-2v13" />
+        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M9 18V5l11-2v13" />
           <circle cx="6" cy="18" r="3" />
-          <circle cx="18" cy="16" r="3" />
+          <circle cx="17" cy="16" r="3" />
         </svg>
       );
     case "notes":
       return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2">
-          <path d="M4 5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 4h10l4 4v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 20V5.5A1.5 1.5 0 0 1 5 4z" />
           <path d="M8 12h8M8 16h5" />
         </svg>
       );
     case "news":
       return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2">
+        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="9" />
-          <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 0 0 18" />
+          <path d="M3.5 9h17M3.5 15h17M12 3a13 13 0 0 0 0 18" />
         </svg>
       );
     default:
       return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2">
-          <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />
+        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 3l2 5.5L19.5 10.5 14 12.5 12 18l-2-5.5-5.5-2 5.5-2z" />
         </svg>
       );
   }
@@ -134,15 +158,14 @@ export function App() {
   async function handlePillPointerMove(e: React.PointerEvent) {
     const start = dragOriginRef.current;
     if (!start) return;
-    const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
-    if (dist >= 5) {
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) >= 5) {
       dragOriginRef.current = null;
       try {
         await getCurrentWindow().startDragging();
         const snapped = await invoke<WindowState>("window_snap_nearest_edge");
         setWinState(snapped);
       } catch {
-        // ignore if cancelled
+        // ignore cancelled drag
       }
     }
   }
@@ -184,7 +207,6 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [winState.edge, winState.collapsed]);
 
-  // Edge-attached draggable Tree logo tab (click to open, drag up/down/left/right -> sticks to nearest edge)
   if (winState.collapsed) {
     const isRight = winState.edge === "right";
     return (
@@ -197,7 +219,7 @@ export function App() {
         onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && void updateDock(winState.edge, false)}
         title="Click to open Tree • Drag to move along edge"
         aria-label="Open Tree sidebar or drag along screen edge"
-        className={`flex h-full w-full cursor-grab items-center justify-center border border-[#E2D9CB] bg-[#FBF7F0] shadow-md active:cursor-grabbing ${
+        className={`flex h-full w-full cursor-grab items-center justify-center border border-[#E5DED2] bg-[#FBF9F5] shadow-md active:cursor-grabbing ${
           isRight ? "rounded-l-full border-r-0 pl-1" : "rounded-r-full border-l-0 pr-1"
         }`}
       >
@@ -220,30 +242,77 @@ export function App() {
 
   return (
     <div
-      className={`flex h-full w-full flex-col overflow-hidden border border-[#E2D9CB] bg-[#FBF7F0] text-[#1F3A2B] shadow-xl ${
-        isRight ? "rounded-l-3xl border-r-0" : "rounded-r-3xl border-l-0"
+      className={`relative flex h-full w-full flex-col overflow-hidden border border-[#E5DED2] bg-[#FBF9F5] text-[#172B24] shadow-xl ${
+        isRight ? "rounded-l-[28px] border-r-0" : "rounded-r-[28px] border-l-0"
       }`}
     >
-      {/* Top Header (draggable -> snaps to nearest edge on release) */}
+      {/* Playful Ambient Botanical Background Elements */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        <div className="absolute -top-12 -left-10 h-44 w-44 rounded-full bg-[#FDE2D2]/55 blur-2xl" />
+        <div className="absolute top-52 -right-12 h-48 w-48 rounded-full bg-[#DDF3E4]/55 blur-2xl" />
+        <div className="absolute -bottom-14 left-6 h-44 w-44 rounded-full bg-[#EDE4FF]/55 blur-2xl" />
+
+        {/* Subtle botanical leaf sprig & floating seed dots */}
+        <svg
+          className="botanical-float absolute top-2 right-16 h-16 w-16 text-[#3D7A5A]/15"
+          viewBox="0 0 80 80"
+          fill="none"
+        >
+          <path
+            d="M12 64C24 44 42 28 66 16"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+          <path
+            d="M32 43C22 39 20 26 30 22C38 25 40 36 32 43Z"
+            fill="currentColor"
+          />
+          <path
+            d="M47 30C45 19 56 12 66 18C63 29 55 34 47 30Z"
+            fill="currentColor"
+          />
+          <circle cx="18" cy="22" r="2.5" fill="#E07A5F" fillOpacity="0.25" />
+          <circle cx="64" cy="48" r="3" fill="#F59E0B" fillOpacity="0.25" />
+        </svg>
+
+        <svg
+          className="absolute bottom-4 left-3 h-14 w-20 text-[#3D7A5A]/15"
+          viewBox="0 0 90 60"
+          fill="none"
+        >
+          <circle cx="14" cy="42" r="3" fill="#8B5CF6" fillOpacity="0.2" />
+          <circle cx="32" cy="48" r="2" fill="currentColor" />
+          <path
+            d="M52 54C56 40 68 30 82 26"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+          <path d="M62 39C54 34 56 23 65 23C71 27 70 35 62 39Z" fill="currentColor" />
+        </svg>
+      </div>
+
+      {/* Top Draggable Header */}
       <header
         onPointerDown={(e) => void handleHeaderPointerDown(e)}
-        className="flex shrink-0 cursor-move items-center justify-between px-4 pt-3 pb-2"
+        className="relative z-10 flex shrink-0 cursor-move items-center justify-between px-4 pt-3.5 pb-2.5"
       >
         <div className="flex items-baseline gap-2.5">
-          <span className="text-[20px] font-extrabold tracking-tight text-[#1F3A2B]">
+          <span className="text-[22px] font-extrabold tracking-tight text-[#172B24]">
             tree
           </span>
-          <span className="text-[11px] font-medium text-[#5C6F63]">{todayStr}</span>
+          <span className="text-[11px] font-semibold text-[#5B6E65]">{todayStr}</span>
         </div>
 
-        <div data-no-drag="true" className="flex items-center gap-1.5">
+        <div data-no-drag="true" className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveTab(activeTab === "focus" ? "home" : "focus")}
-            className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+            className={`cursor-pointer rounded-full border px-3 py-1 text-[11px] font-bold transition-colors ${
               focusState.active
-                ? "border-[#E07A5F] bg-[#FDE2D2] text-[#1F3A2B]"
-                : "border-[#E2D9CB] bg-[#F4ECE0] text-[#5C6F63] hover:text-[#1F3A2B]"
+                ? "border-[#F4A582] bg-[#FDE2D2] text-[#172B24]"
+                : "border-[#E5DED2] bg-white/80 text-[#5B6E65] hover:text-[#172B24]"
             }`}
           >
             {focusState.active ? "Focus ON" : "Focus"}
@@ -254,18 +323,18 @@ export function App() {
             onClick={() => void updateDock(winState.edge, true)}
             title="Collapse to edge logo"
             aria-label="Collapse sidebar"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#E2D9CB] bg-[#FBF7F0] text-[14px] font-bold text-[#1F3A2B] shadow-xs hover:bg-[#F4ECE0]"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#E5DED2] bg-white/90 text-[15px] font-bold text-[#172B24] shadow-xs hover:bg-[#F3EFE7]"
           >
             {isRight ? "›" : "‹"}
           </button>
         </div>
       </header>
 
-      {/* Circular Bubble Nav */}
+      {/* True Circular Bubble Navigation */}
       <nav
         aria-label="Tree modules"
         role="tablist"
-        className="grid shrink-0 grid-cols-6 gap-1.5 px-4 pb-3"
+        className="relative z-10 flex shrink-0 items-center justify-between px-4 pb-3"
       >
         {BUBBLES.map((b, i) => {
           const selected = b.id === activeTab;
@@ -277,12 +346,14 @@ export function App() {
               aria-selected={selected}
               title={`${b.label} (Ctrl+${i + 1})`}
               onClick={() => setActiveTab(b.id)}
-              className={`flex cursor-pointer flex-col items-center justify-center rounded-full py-2 transition-transform ${b.bg} ${
-                selected ? "scale-105 ring-2 ring-[#1F3A2B]" : "opacity-90 hover:scale-105"
+              className={`flex h-14 w-14 cursor-pointer flex-col items-center justify-center rounded-full shadow-xs transition-transform ${b.bubbleStyle} ${
+                selected
+                  ? "scale-105 ring-2 ring-[#172B24] shadow-sm"
+                  : "opacity-95 hover:scale-105"
               }`}
             >
               <BubbleIcon id={b.id} />
-              <span className="mt-0.5 text-[10px] font-semibold text-[#1F3A2B]">
+              <span className="mt-0.5 text-[10px] font-bold text-[#172B24]">
                 {b.label}
               </span>
             </button>
@@ -291,11 +362,11 @@ export function App() {
       </nav>
 
       {/* Bento Workspace */}
-      <main key={activeTab} className="panel-slide flex-1 overflow-y-auto px-4 pb-4">
+      <main key={activeTab} className="panel-slide relative z-10 flex-1 overflow-y-auto px-4 pb-4">
         {errorMsg && (
           <div
             role="alert"
-            className="mb-2.5 rounded-2xl border border-[#E07A5F] bg-[#F3C4AE]/40 p-2.5 text-[12px]"
+            className="mb-2.5 rounded-2xl border border-[#F4A582] bg-[#FDE2D2]/80 p-2.5 text-[12px] font-semibold"
           >
             {errorMsg}
           </div>

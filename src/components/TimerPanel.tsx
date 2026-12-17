@@ -76,14 +76,13 @@ export function TimerPanel() {
         </div>
       )}
 
-      {/* Main Countdown Card */}
-      <section className="rounded-3xl border border-[#E2D9CB] bg-[#F9E4B7]/75 p-4 text-center">
-        <span className="inline-block rounded-full bg-[#FBF7F0] px-3 py-0.5 text-[11px] font-medium text-[#5C6F63]">
+      <section className="rounded-[24px] bg-[#FDE2D2]/85 p-4 text-center shadow-xs">
+        <span className="inline-block rounded-full bg-white/90 px-3 py-0.5 text-[11px] font-bold text-[#5B6E65]">
           {state.mode.replace(/_/g, " ")} · {state.status}
         </span>
         <div
           aria-live="polite"
-          className="tabular-nums my-2 text-5xl font-bold tracking-tight text-[#1F3A2B]"
+          className="tabular-nums my-2 text-5xl font-extrabold tracking-tight text-[#172B24]"
         >
           {formatDuration(displaySecs)}
         </div>
@@ -93,7 +92,7 @@ export function TimerPanel() {
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           placeholder="What are you studying?"
-          className="mb-3 w-full rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3.5 py-1.5 text-[12px] text-[#1F3A2B] placeholder-[#5C6F63]"
+          className="mb-3 w-full rounded-full border border-[#E5DED2] bg-white/95 px-4 py-1.5 text-[12px] font-medium text-[#172B24] placeholder-[#5B6E65]"
         />
 
         <div className="flex gap-2">
@@ -101,7 +100,7 @@ export function TimerPanel() {
             <button
               type="button"
               onClick={() => void handlePauseResume()}
-              className="flex-1 cursor-pointer rounded-full bg-[#3D7A5A] py-2 text-[12px] font-semibold text-[#FBF7F0]"
+              className="flex-1 cursor-pointer rounded-full bg-[#172B24] py-2 text-[12px] font-bold text-[#FBF9F5]"
             >
               {state.status === "running" ? "Pause" : "Resume"}
             </button>
@@ -109,7 +108,7 @@ export function TimerPanel() {
             <button
               type="button"
               onClick={() => void startMode("pomodoro_work")}
-              className="flex-1 cursor-pointer rounded-full bg-[#3D7A5A] py-2 text-[12px] font-semibold text-[#FBF7F0]"
+              className="flex-1 cursor-pointer rounded-full bg-[#172B24] py-2 text-[12px] font-bold text-[#FBF9F5]"
             >
               Start 25m
             </button>
@@ -117,31 +116,37 @@ export function TimerPanel() {
           <button
             type="button"
             onClick={() => void handleReset()}
-            className="cursor-pointer rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-4 py-2 text-[12px] font-semibold text-[#1F3A2B]"
+            className="cursor-pointer rounded-full border border-[#E5DED2] bg-white/90 px-4 py-2 text-[12px] font-bold text-[#172B24]"
           >
             Reset
           </button>
         </div>
       </section>
 
-      {/* Bento Preset Pills */}
-      <section className="rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-3">
-        <div className="grid grid-cols-4 gap-1.5">
+      {/* Circular & Pill Preset Bubbles */}
+      <section className="rounded-[24px] bg-[#F3EFE7]/95 p-3 shadow-xs">
+        <div className="flex items-center justify-between gap-2">
           {[
             ["25m", () => void startMode("pomodoro_work")],
             ["5m", () => void startMode("pomodoro_short_break")],
             ["15m", () => void startMode("pomodoro_long_break")],
-            ["Stopwatch", () => void startMode("stopwatch")],
           ].map(([txt, fn]) => (
             <button
               key={txt as string}
               type="button"
               onClick={fn as () => void}
-              className="cursor-pointer rounded-full border border-[#E2D9CB] bg-[#FBF7F0] py-1.5 text-[11px] font-semibold text-[#1F3A2B] hover:bg-[#F3C4AE]"
+              className="flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-[#E5DED2] bg-white/95 text-[12px] font-bold text-[#172B24] shadow-2xs hover:bg-[#FDE2D2]"
             >
               {txt as string}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => void startMode("stopwatch")}
+            className="flex-1 cursor-pointer rounded-full border border-[#E5DED2] bg-[#DDF3E4] py-3 text-[12px] font-bold text-[#172B24] shadow-2xs hover:bg-[#CBEAD4]"
+          >
+            Stopwatch
+          </button>
         </div>
 
         <div className="mt-2.5 flex gap-2">

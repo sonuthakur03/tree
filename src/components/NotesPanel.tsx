@@ -159,20 +159,20 @@ export function NotesPanel() {
         </div>
       </section>
 
-      <section className="rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-2.5">
+      <section className="rounded-[24px] bg-[#EDE4FF]/90 p-3 shadow-xs">
         {notes.length === 0 ? (
-          <p className="p-2 text-center text-[12px] text-[#5C6F63]">
-            Copy text anywhere and press <kbd className="font-semibold text-[#1F3A2B]">Ctrl+Shift+S</kbd> to save it here.
+          <p className="p-2 text-center text-[12px] font-medium text-[#4E4566]">
+            Copy text anywhere and press <kbd className="font-bold text-[#172B24]">Ctrl+Shift+S</kbd> to save it here.
           </p>
         ) : (
-          <div className="grid max-h-32 grid-cols-2 gap-1.5 overflow-y-auto">
+          <div className="grid max-h-32 grid-cols-2 gap-2 overflow-y-auto">
             {notes.map((n) => (
               <div
                 key={n.path}
-                className={`flex items-center justify-between rounded-full border px-3 py-1 text-[11px] font-medium ${
+                className={`flex items-center justify-between rounded-2xl border px-3 py-1.5 text-[11px] font-bold ${
                   selectedPath === n.path
-                    ? "border-[#E07A5F] bg-[#F3C4AE] text-[#1F3A2B]"
-                    : "border-[#E2D9CB] bg-[#FBF7F0] text-[#1F3A2B]"
+                    ? "border-[#172B24] bg-white text-[#172B24] shadow-2xs"
+                    : "border-[#E5DED2] bg-white/75 text-[#4E4566]"
                 }`}
               >
                 <button
@@ -186,7 +186,7 @@ export function NotesPanel() {
                   type="button"
                   onClick={() => void handleDelete(n.path)}
                   aria-label={`Delete ${n.title}`}
-                  className="ml-1.5 cursor-pointer text-[#5C6F63] hover:text-[#1F3A2B]"
+                  className="ml-1.5 cursor-pointer text-[#5B6E65] hover:text-[#172B24]"
                 >
                   ×
                 </button>
