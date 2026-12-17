@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import treeLogo from "./assets/tree-logo.png";
 import { AiPanel } from "./components/AiPanel";
+import { BentoHome } from "./components/BentoHome";
 import { FocusPanel } from "./components/FocusPanel";
 import { MusicPanel } from "./components/MusicPanel";
 import { NewsPanel } from "./components/NewsPanel";
@@ -10,15 +12,66 @@ import { NotesPanel } from "./components/NotesPanel";
 import { TimerPanel } from "./components/TimerPanel";
 import type { DockEdge, FocusState, PlaybackState, WindowState } from "./types/ipc";
 
-type TabId = "notes" | "music" | "timer" | "news" | "ai" | "focus";
+type TabId = "home" | "timer" | "music" | "notes" | "news" | "ai" | "focus";
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: "notes", label: "Notes" },
-  { id: "music", label: "Music" },
-  { id: "timer", label: "Timer" },
-  { id: "news", label: "News" },
-  { id: "ai", label: "AI" },
+const BUBBLES: { id: TabId; label: string; bg: string }[] = [
+  { id: "home", label: "Bento", bg: "bg-[#E6F0EA]" },
+  { id: "timer", label: "Timer", bg: "bg-[#FDE2D2]" },
+  { id: "music", label: "Music", bg: "bg-[#DDF3E4]" },
+  { id: "notes", label: "Notes", bg: "bg-[#EDE4FF]" },
+  { id: "news", label: "News", bg: "bg-[#FEF3C7]" },
+  { id: "ai", label: "AI", bg: "bg-[#E0F2FE]" },
 ];
+
+function BubbleIcon({ id }: { id: TabId }) {
+  const cls = "h-4 w-4 stroke-[#1F3A2B]";
+  switch (id) {
+    case "home":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2">
+          <rect x="3" y="3" width="8" height="8" rx="2" />
+          <rect x="13" y="3" width="8" height="5" rx="2" />
+          <rect x="13" y="10" width="8" height="11" rx="2" />
+          <rect x="3" y="13" width="8" height="8" rx="2" />
+        </svg>
+      );
+    case "timer":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2">
+          <circle cx="12" cy="13" r="8" />
+          <path d="M12 9v4l2.5 2.5M9 2h6" />
+        </svg>
+      );
+    case "music":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2">
+          <path d="M9 18V5l12-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="18" cy="16" r="3" />
+        </svg>
+      );
+    case "notes":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2">
+          <path d="M4 5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+          <path d="M8 12h8M8 16h5" />
+        </svg>
+      );
+    case "news":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 0 0 18" />
+        </svg>
+      );
+    default:
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2">
+          <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />
+        </svg>
+      );
+  }
+}
 
 export function App() {
   const [winState, setWinState] = useState<WindowState>({
@@ -26,6 +79,7 @@ export function App() {
     collapsed: false,
     widthPx: 440,
     alwaysOnTop: true,
+    yPx: null,
   });
   const [focusState, setFocusState] = useState<FocusState>({
     active: false,
@@ -42,8 +96,9 @@ export function App() {
     volume: 0.8,
     queue: [],
   });
-  const [activeTab, setActiveTab] = useState<TabId>("music");
+  const [activeTab, setActiveTab] = useState<TabId>("home");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     invoke<WindowState>("window_get_state").then(setWinState).catch(() => {});
@@ -71,16 +126,44 @@ export function App() {
     }
   }
 
-  async function togglePlayPause() {
-    if (playback.status === "playing") {
-      setPlayback(await invoke<PlaybackState>("music_pause"));
-    } else if (playback.status === "paused") {
-      setPlayback(await invoke<PlaybackState>("music_resume"));
+  async function handlePillPointerDown(e: React.PointerEvent) {
+    if (e.button !== 0) return;
+    dragOriginRef.current = { x: e.clientX, y: e.clientY };
+  }
+
+  async function handlePillPointerMove(e: React.PointerEvent) {
+    const start = dragOriginRef.current;
+    if (!start) return;
+    const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    if (dist >= 5) {
+      dragOriginRef.current = null;
+      try {
+        await getCurrentWindow().startDragging();
+        const snapped = await invoke<WindowState>("window_snap_nearest_edge");
+        setWinState(snapped);
+      } catch {
+        // ignore if cancelled
+      }
     }
   }
 
-  async function nextTrack() {
-    setPlayback(await invoke<PlaybackState>("music_queue_next"));
+  function handlePillPointerUp() {
+    if (dragOriginRef.current) {
+      dragOriginRef.current = null;
+      void updateDock(winState.edge, false);
+    }
+  }
+
+  async function handleHeaderPointerDown(e: React.PointerEvent) {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest("[data-no-drag='true']")) return;
+    try {
+      await getCurrentWindow().startDragging();
+      const snapped = await invoke<WindowState>("window_snap_nearest_edge");
+      setWinState(snapped);
+    } catch {
+      // ignore
+    }
   }
 
   useEffect(() => {
@@ -91,9 +174,9 @@ export function App() {
         void updateDock(nextEdge, winState.collapsed);
       } else if (e.ctrlKey && !e.altKey && !e.shiftKey) {
         const idx = Number(e.key) - 1;
-        if (idx >= 0 && idx < TABS.length) {
+        if (idx >= 0 && idx < BUBBLES.length) {
           e.preventDefault();
-          setActiveTab(TABS[idx].id);
+          setActiveTab(BUBBLES[idx].id);
         }
       }
     }
@@ -101,127 +184,114 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [winState.edge, winState.collapsed]);
 
-  // Edge-attached collapsed logo tab (only the Tree logo, flush to the screen side)
+  // Edge-attached draggable Tree logo tab (click to open, drag up/down/left/right -> sticks to nearest edge)
   if (winState.collapsed) {
     const isRight = winState.edge === "right";
     return (
-      <button
-        type="button"
-        onClick={() => void updateDock(winState.edge, false)}
-        title="Click to open Tree"
-        aria-label="Open Tree sidebar"
-        className={`flex h-full w-full cursor-pointer items-center justify-center border border-[#E2D9CB] bg-[#FBF7F0] shadow-md transition-transform duration-200 hover:scale-105 ${
+      <div
+        role="button"
+        tabIndex={0}
+        onPointerDown={(e) => void handlePillPointerDown(e)}
+        onPointerMove={(e) => void handlePillPointerMove(e)}
+        onPointerUp={handlePillPointerUp}
+        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && void updateDock(winState.edge, false)}
+        title="Click to open Tree • Drag to move along edge"
+        aria-label="Open Tree sidebar or drag along screen edge"
+        className={`flex h-full w-full cursor-grab items-center justify-center border border-[#E2D9CB] bg-[#FBF7F0] shadow-md active:cursor-grabbing ${
           isRight ? "rounded-l-full border-r-0 pl-1" : "rounded-r-full border-l-0 pr-1"
         }`}
       >
         <img
           src={treeLogo}
           alt="Tree"
+          draggable={false}
           className="h-9 w-9 rounded-full object-cover shadow-sm"
         />
-      </button>
+      </div>
     );
   }
 
   const isRight = winState.edge === "right";
+  const todayStr = new Date().toLocaleDateString("en-US", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
 
   return (
     <div
-      className={`flex h-full w-full flex-col overflow-hidden border border-[#E2D9CB] bg-[#FBF7F0] text-[#1F3A2B] shadow-xl transition-all duration-200 ${
+      className={`flex h-full w-full flex-col overflow-hidden border border-[#E2D9CB] bg-[#FBF7F0] text-[#1F3A2B] shadow-xl ${
         isRight ? "rounded-l-3xl border-r-0" : "rounded-r-3xl border-l-0"
       }`}
     >
-      {/* Top Draggable Header */}
+      {/* Top Header (draggable -> snaps to nearest edge on release) */}
       <header
-        data-tauri-drag-region
-        className="flex h-14 shrink-0 cursor-move items-center justify-between px-4 pt-1"
+        onPointerDown={(e) => void handleHeaderPointerDown(e)}
+        className="flex shrink-0 cursor-move items-center justify-between px-4 pt-3 pb-2"
       >
-        <div className="flex items-center gap-2.5" data-tauri-drag-region>
-          <img
-            src={treeLogo}
-            alt="Tree logo"
-            className="h-9 w-9 rounded-full border border-[#E2D9CB] object-cover shadow-xs"
-          />
-          <div data-tauri-drag-region>
-            <div className="text-[15px] font-bold leading-tight tracking-tight text-[#1F3A2B]">
-              Tree
-            </div>
-            <div className="text-[11px] text-[#5C6F63]">in full bloom</div>
-          </div>
+        <div className="flex items-baseline gap-2.5">
+          <span className="text-[20px] font-extrabold tracking-tight text-[#1F3A2B]">
+            tree
+          </span>
+          <span className="text-[11px] font-medium text-[#5C6F63]">{todayStr}</span>
         </div>
 
-        <div data-tauri-drag-region="false" className="flex items-center gap-1.5">
+        <div data-no-drag="true" className="flex items-center gap-1.5">
           <button
             type="button"
-            data-tauri-drag-region="false"
-            onClick={() => setActiveTab(activeTab === "focus" ? "music" : "focus")}
-            className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
+            onClick={() => setActiveTab(activeTab === "focus" ? "home" : "focus")}
+            className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
               focusState.active
-                ? "border-[#E07A5F] bg-[#F3C4AE] text-[#1F3A2B]"
+                ? "border-[#E07A5F] bg-[#FDE2D2] text-[#1F3A2B]"
                 : "border-[#E2D9CB] bg-[#F4ECE0] text-[#5C6F63] hover:text-[#1F3A2B]"
             }`}
           >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                focusState.active ? "bg-[#E07A5F]" : "bg-[#3D7A5A]"
-              }`}
-            />
             {focusState.active ? "Focus ON" : "Focus"}
           </button>
 
           <button
             type="button"
-            data-tauri-drag-region="false"
-            onClick={() => void updateDock(isRight ? "left" : "right", false)}
-            title={`Snap to ${isRight ? "left" : "right"} edge (Ctrl+Alt+D)`}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#E2D9CB] bg-[#F4ECE0] text-[11px] font-semibold text-[#1F3A2B] hover:bg-[#F9E4B7]"
-          >
-            {isRight ? "L" : "R"}
-          </button>
-
-          <button
-            type="button"
-            data-tauri-drag-region="false"
             onClick={() => void updateDock(winState.edge, true)}
             title="Collapse to edge logo"
             aria-label="Collapse sidebar"
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#E2D9CB] bg-[#F4ECE0] text-[13px] font-semibold text-[#1F3A2B] hover:bg-[#F3C4AE]"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#E2D9CB] bg-[#FBF7F0] text-[14px] font-bold text-[#1F3A2B] shadow-xs hover:bg-[#F4ECE0]"
           >
             {isRight ? "›" : "‹"}
           </button>
         </div>
       </header>
 
-      {/* Oval Pill Navigation */}
+      {/* Circular Bubble Nav */}
       <nav
         aria-label="Tree modules"
         role="tablist"
-        className="mx-4 mb-2 grid shrink-0 grid-cols-5 gap-1.5 rounded-full border border-[#E2D9CB] bg-[#F4ECE0] p-1"
+        className="grid shrink-0 grid-cols-6 gap-1.5 px-4 pb-3"
       >
-        {TABS.map((tab, i) => {
-          const selected = tab.id === activeTab;
+        {BUBBLES.map((b, i) => {
+          const selected = b.id === activeTab;
           return (
             <button
-              key={tab.id}
+              key={b.id}
               role="tab"
               type="button"
               aria-selected={selected}
-              title={`${tab.label} (Ctrl+${i + 1})`}
-              onClick={() => setActiveTab(tab.id)}
-              className={`cursor-pointer rounded-full py-1.5 text-[11px] font-semibold transition-all ${
-                selected
-                  ? "bg-[#F3C4AE] text-[#1F3A2B] shadow-xs"
-                  : "text-[#5C6F63] hover:text-[#1F3A2B]"
+              title={`${b.label} (Ctrl+${i + 1})`}
+              onClick={() => setActiveTab(b.id)}
+              className={`flex cursor-pointer flex-col items-center justify-center rounded-full py-2 transition-transform ${b.bg} ${
+                selected ? "scale-105 ring-2 ring-[#1F3A2B]" : "opacity-90 hover:scale-105"
               }`}
             >
-              {tab.label}
+              <BubbleIcon id={b.id} />
+              <span className="mt-0.5 text-[10px] font-semibold text-[#1F3A2B]">
+                {b.label}
+              </span>
             </button>
           );
         })}
       </nav>
 
-      {/* Active Workspace with Smooth Slide */}
-      <main key={activeTab} className="panel-slide flex-1 overflow-y-auto px-4 pb-3">
+      {/* Bento Workspace */}
+      <main key={activeTab} className="panel-slide flex-1 overflow-y-auto px-4 pb-4">
         {errorMsg && (
           <div
             role="alert"
@@ -231,6 +301,15 @@ export function App() {
           </div>
         )}
 
+        {activeTab === "home" && (
+          <BentoHome
+            playback={playback}
+            focusState={focusState}
+            onPlaybackChange={setPlayback}
+            onFocusChange={setFocusState}
+            onNavigate={setActiveTab}
+          />
+        )}
         {activeTab === "notes" && <NotesPanel />}
         {activeTab === "music" && (
           <MusicPanel playback={playback} onStateChange={setPlayback} />
@@ -242,36 +321,6 @@ export function App() {
           <FocusPanel focusState={focusState} onFocusChange={setFocusState} />
         )}
       </main>
-
-      {/* Rounded Pill Mini-Player */}
-      <footer className="mx-4 mb-3 flex h-12 shrink-0 items-center justify-between rounded-full border border-[#E2D9CB] bg-[#E6F0EA] px-3 shadow-xs">
-        <div className="min-w-0 flex-1 pr-2">
-          <div className="truncate text-[12px] font-semibold text-[#1F3A2B]">
-            {playback.currentTrack ? playback.currentTrack.title : "Ready to bloom"}
-          </div>
-          <div className="truncate text-[10px] text-[#5C6F63]">
-            {playback.currentTrack ? playback.currentTrack.artist : "Pick a track or playlist"}
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            disabled={!playback.currentTrack}
-            onClick={() => void togglePlayPause()}
-            className="cursor-pointer rounded-full bg-[#3D7A5A] px-3 py-1 text-[11px] font-semibold text-[#FBF7F0] disabled:opacity-40"
-          >
-            {playback.status === "playing" ? "Pause" : "Play"}
-          </button>
-          <button
-            type="button"
-            disabled={playback.queue.length === 0}
-            onClick={() => void nextTrack()}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#E2D9CB] bg-[#FBF7F0] text-[11px] font-bold text-[#1F3A2B] disabled:opacity-40"
-          >
-            ›
-          </button>
-        </div>
-      </footer>
     </div>
   );
 }

@@ -38,7 +38,10 @@ use crate::notes::{
     NoteClipEvent, NoteMeta,
 };
 use crate::timer::{TimerController, TimerSession, TimerStartRequest, TimerState};
-use crate::window::{apply_window_dock, apply_window_dock_animated, WindowController, WindowState};
+use crate::window::{
+    apply_window_dock, apply_window_dock_animated, snap_window_to_nearest_edge, WindowController,
+    WindowState,
+};
 
 fn resolve_notes_root(
     app: &AppHandle,
@@ -114,8 +117,28 @@ async fn toggle_sidebar_dock(
         .get_webview_window("main")
         .ok_or_else(|| AppError::Window("Main window not found".to_string()))?;
     let prev = ctrl.get_state()?;
-    apply_window_dock_animated(&win, prev.collapsed, edge, collapsed).await?;
-    let next = ctrl.set_state(edge, collapsed)?;
+    let keep_y = if collapsed { prev.y_px } else { None };
+    apply_window_dock_animated(&win, prev.collapsed, edge, collapsed, keep_y).await?;
+    let next = ctrl.set_state(edge, collapsed, None)?;
+    let _ = db.update_settings(AppSettingsPatch {
+        dock_edge: Some(edge),
+        ..Default::default()
+    })?;
+    Ok(next)
+}
+
+#[tauri::command]
+fn window_snap_nearest_edge(
+    app: AppHandle,
+    db: State<'_, DbState>,
+    ctrl: State<'_, WindowController>,
+) -> Result<WindowState, AppError> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| AppError::Window("Main window not found".to_string()))?;
+    let prev = ctrl.get_state()?;
+    let (edge, snap_y) = snap_window_to_nearest_edge(&win, prev.collapsed)?;
+    let next = ctrl.set_state(edge, prev.collapsed, Some(snap_y))?;
     let _ = db.update_settings(AppSettingsPatch {
         dock_edge: Some(edge),
         ..Default::default()
@@ -646,8 +669,8 @@ fn setup_tray(app: &AppHandle) -> Result<(), AppError> {
                     let _ = win.set_focus();
                     let ctrl = app.state::<WindowController>();
                     if let Ok(st) = ctrl.get_state() {
-                        if apply_window_dock(&win, st.edge, false).is_ok() {
-                            if let Ok(next) = ctrl.set_state(st.edge, false) {
+                        if apply_window_dock(&win, st.edge, false, None).is_ok() {
+                            if let Ok(next) = ctrl.set_state(st.edge, false, None) {
                                 let _ = app.emit("window-state-changed", next);
                             }
                         }
@@ -744,7 +767,7 @@ pub fn run() {
             let _ = app.global_shortcut().register("CommandOrControl+Alt+Space");
 
             if let Some(win) = app.get_webview_window("main") {
-                let _ = apply_window_dock(&win, initial_edge, false);
+                let _ = apply_window_dock(&win, initial_edge, false, None);
             }
 
             setup_tray(app.handle()).map_err(Box::new)?;
@@ -753,6 +776,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             window_get_state,
             toggle_sidebar_dock,
+            window_snap_nearest_edge,
             settings_get,
             settings_update,
             notes_list,

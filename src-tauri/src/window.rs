@@ -8,17 +8,18 @@ use crate::db::DockEdge;
 use crate::error::AppError;
 
 pub const EXPANDED_WIDTH_PX: u32 = 440;
-pub const EXPANDED_HEIGHT_PX: u32 = 640;
+pub const EXPANDED_HEIGHT_PX: u32 = 660;
 pub const COLLAPSED_WIDTH_PX: u32 = 52;
 pub const COLLAPSED_HEIGHT_PX: u32 = 56;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowState {
     pub edge: DockEdge,
     pub collapsed: bool,
     pub width_px: u32,
     pub always_on_top: bool,
+    pub y_px: Option<f64>,
 }
 
 pub struct WindowController {
@@ -33,6 +34,7 @@ impl WindowController {
                 collapsed: false,
                 width_px: EXPANDED_WIDTH_PX,
                 always_on_top: true,
+                y_px: None,
             }),
         }
     }
@@ -44,7 +46,12 @@ impl WindowController {
             .map_err(|_| AppError::Window("Window state mutex poisoned".to_string()))
     }
 
-    pub fn set_state(&self, edge: DockEdge, collapsed: bool) -> Result<WindowState, AppError> {
+    pub fn set_state(
+        &self,
+        edge: DockEdge,
+        collapsed: bool,
+        y_px: Option<f64>,
+    ) -> Result<WindowState, AppError> {
         let mut guard = self
             .state
             .lock()
@@ -56,17 +63,20 @@ impl WindowController {
         } else {
             EXPANDED_WIDTH_PX
         };
+        if let Some(y) = y_px {
+            guard.y_px = Some(y);
+        }
         Ok(guard.clone())
     }
 }
 
-/// Pure geometry calculation for compact, edge-attached left/right docking in logical pixels.
-/// When collapsed, produces a small edge-attached logo tab flush against the screen side.
+/// Pure geometry calculation for edge-attached left/right docking in logical pixels.
 pub fn compute_dock_geometry(
     screen_w: f64,
     screen_h: f64,
     edge: DockEdge,
     collapsed: bool,
+    y_override: Option<f64>,
 ) -> (f64, f64, f64, f64) {
     let width = if collapsed {
         COLLAPSED_WIDTH_PX as f64
@@ -82,11 +92,38 @@ pub fn compute_dock_geometry(
         DockEdge::Left => 0.0,
         DockEdge::Right => (screen_w - width).max(0.0),
     };
-    let y = ((screen_h - height) / 2.0).max(0.0);
+    let max_y = (screen_h - height).max(0.0);
+    let y = match y_override {
+        Some(custom_y) => custom_y.clamp(0.0, max_y),
+        None => ((screen_h - height) / 2.0).max(0.0),
+    };
     (x, y, width, height)
 }
 
-fn monitor_logical_bounds(window: &WebviewWindow) -> Result<(f64, f64), AppError> {
+/// Determines the nearest horizontal screen edge (`Left` or `Right`) and clamped `y` after a drag.
+pub fn compute_nearest_edge_snap(
+    cur_x: f64,
+    cur_y: f64,
+    win_w: f64,
+    win_h: f64,
+    screen_w: f64,
+    screen_h: f64,
+) -> (DockEdge, f64, f64) {
+    let center_x = cur_x + (win_w / 2.0);
+    let edge = if center_x < (screen_w / 2.0) {
+        DockEdge::Left
+    } else {
+        DockEdge::Right
+    };
+    let snap_x = match edge {
+        DockEdge::Left => 0.0,
+        DockEdge::Right => (screen_w - win_w).max(0.0),
+    };
+    let snap_y = cur_y.clamp(0.0, (screen_h - win_h).max(0.0));
+    (edge, snap_x, snap_y)
+}
+
+fn monitor_logical_bounds(window: &WebviewWindow) -> Result<(f64, f64, f64), AppError> {
     let monitor = window
         .current_monitor()
         .map_err(|e| AppError::Window(e.to_string()))?
@@ -98,6 +135,7 @@ fn monitor_logical_bounds(window: &WebviewWindow) -> Result<(f64, f64), AppError
     Ok((
         phys_size.width as f64 / scale,
         phys_size.height as f64 / scale,
+        scale,
     ))
 }
 
@@ -106,9 +144,10 @@ pub fn apply_window_dock(
     window: &WebviewWindow,
     edge: DockEdge,
     collapsed: bool,
+    y_override: Option<f64>,
 ) -> Result<(), AppError> {
-    let (screen_w, screen_h) = monitor_logical_bounds(window)?;
-    let (x, y, w, h) = compute_dock_geometry(screen_w, screen_h, edge, collapsed);
+    let (screen_w, screen_h, _) = monitor_logical_bounds(window)?;
+    let (x, y, w, h) = compute_dock_geometry(screen_w, screen_h, edge, collapsed, y_override);
 
     window
         .set_size(Size::Logical(LogicalSize::new(w, h)))
@@ -122,20 +161,22 @@ pub fn apply_window_dock(
     Ok(())
 }
 
-/// Smoothly slides the window width/position along the docked screen edge using ease-out cubic steps.
+/// Smoothly slides the window along the docked screen edge using ease-out cubic steps.
 pub async fn apply_window_dock_animated(
     window: &WebviewWindow,
     from_collapsed: bool,
     edge: DockEdge,
     to_collapsed: bool,
+    y_override: Option<f64>,
 ) -> Result<(), AppError> {
     if from_collapsed == to_collapsed {
-        return apply_window_dock(window, edge, to_collapsed);
+        return apply_window_dock(window, edge, to_collapsed, y_override);
     }
 
-    let (screen_w, screen_h) = monitor_logical_bounds(window)?;
-    let (_, fy, fw, fh) = compute_dock_geometry(screen_w, screen_h, edge, from_collapsed);
-    let (_, ty, tw, th) = compute_dock_geometry(screen_w, screen_h, edge, to_collapsed);
+    let (screen_w, screen_h, _) = monitor_logical_bounds(window)?;
+    let (_, fy, fw, fh) =
+        compute_dock_geometry(screen_w, screen_h, edge, from_collapsed, y_override);
+    let (_, ty, tw, th) = compute_dock_geometry(screen_w, screen_h, edge, to_collapsed, y_override);
 
     let steps = 10u32;
     for step in 1..=steps {
@@ -160,25 +201,63 @@ pub async fn apply_window_dock_animated(
     Ok(())
 }
 
+/// Reads the current window position after dragging, snaps flush to the nearest left/right edge,
+/// and returns `(edge, clamped_y)`.
+pub fn snap_window_to_nearest_edge(
+    window: &WebviewWindow,
+    collapsed: bool,
+) -> Result<(DockEdge, f64), AppError> {
+    let (screen_w, screen_h, scale) = monitor_logical_bounds(window)?;
+    let phys_pos = window
+        .outer_position()
+        .map_err(|e| AppError::Window(e.to_string()))?;
+    let cur_x = phys_pos.x as f64 / scale;
+    let cur_y = phys_pos.y as f64 / scale;
+
+    let win_w = if collapsed {
+        COLLAPSED_WIDTH_PX as f64
+    } else {
+        EXPANDED_WIDTH_PX as f64
+    };
+    let win_h = if collapsed {
+        (COLLAPSED_HEIGHT_PX as f64).min(screen_h)
+    } else {
+        (EXPANDED_HEIGHT_PX as f64).min(screen_h)
+    };
+
+    let (edge, snap_x, snap_y) =
+        compute_nearest_edge_snap(cur_x, cur_y, win_w, win_h, screen_w, screen_h);
+
+    window
+        .set_position(Position::Logical(LogicalPosition::new(snap_x, snap_y)))
+        .map_err(|e| AppError::Window(e.to_string()))?;
+    Ok((edge, snap_y))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn dock_geometry_expanded_wider_centered() {
-        let (rx, ry, rw, rh) = compute_dock_geometry(1920.0, 1080.0, DockEdge::Right, false);
-        assert_eq!((rx, ry, rw, rh), (1480.0, 220.0, 440.0, 640.0));
+    fn dock_geometry_expanded_and_collapsed() {
+        let (rx, ry, rw, rh) = compute_dock_geometry(1920.0, 1080.0, DockEdge::Right, false, None);
+        assert_eq!((rx, ry, rw, rh), (1480.0, 210.0, 440.0, 660.0));
 
-        let (lx, ly, lw, lh) = compute_dock_geometry(1920.0, 1080.0, DockEdge::Left, false);
-        assert_eq!((lx, ly, lw, lh), (0.0, 220.0, 440.0, 640.0));
+        let (lx, ly, lw, lh) =
+            compute_dock_geometry(1920.0, 1080.0, DockEdge::Left, true, Some(120.0));
+        assert_eq!((lx, ly, lw, lh), (0.0, 120.0, 52.0, 56.0));
     }
 
     #[test]
-    fn dock_geometry_collapsed_logo_tab_flush_to_edge() {
-        let (rx, ry, rw, rh) = compute_dock_geometry(1920.0, 1080.0, DockEdge::Right, true);
-        assert_eq!((rx, ry, rw, rh), (1868.0, 512.0, 52.0, 56.0));
+    fn snaps_dragged_pill_to_nearest_edge_and_clamps_y() {
+        let (edge_l, sx_l, sy_l) =
+            compute_nearest_edge_snap(300.0, -40.0, 52.0, 56.0, 1920.0, 1080.0);
+        assert_eq!(edge_l, DockEdge::Left);
+        assert_eq!((sx_l, sy_l), (0.0, 0.0));
 
-        let (lx, ly, lw, lh) = compute_dock_geometry(1920.0, 1080.0, DockEdge::Left, true);
-        assert_eq!((lx, ly, lw, lh), (0.0, 512.0, 52.0, 56.0));
+        let (edge_r, sx_r, sy_r) =
+            compute_nearest_edge_snap(1500.0, 900.0, 52.0, 56.0, 1920.0, 1080.0);
+        assert_eq!(edge_r, DockEdge::Right);
+        assert_eq!((sx_r, sy_r), (1868.0, 900.0));
     }
 }

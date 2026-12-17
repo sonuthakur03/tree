@@ -26,6 +26,7 @@ export interface WindowState {
   collapsed: boolean;
   widthPx: number;
   alwaysOnTop: boolean;
+  yPx?: number | null;
 }
 
 export interface AppSettings {
