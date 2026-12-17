@@ -1,12 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --bg-rail: #111214;
-  --bg-surface: #191B1F;
-  --border-hairline: #272A30;
-  --text-primary: #ECEEF2;
-  --text-muted: #8B92A0;
-  --accent-focus: #E5A93C;
+  --bg-parchment: #FBF7F0;
+  --bg-cream: #F4ECE0;
+  --bg-butter: #F9E4B7;
+  --bg-sage: #E6F0EA;
+  --bg-peach: #F3C4AE;
+  --border-warm: #E2D9CB;
+  --text-forest: #1F3A2B;
+  --text-moss: #5C6F63;
+  --accent-terracotta: #E07A5F;
+  --accent-leaf: #3D7A5A;
 }
 
 * {
@@ -19,8 +23,8 @@ body,
   height: 100%;
   margin: 0;
   padding: 0;
-  background-color: var(--bg-rail);
-  color: var(--text-primary);
+  background: transparent;
+  color: var(--text-forest);
   font-family: "Segoe UI Variable", "Inter", system-ui, -apple-system, sans-serif;
   font-size: 13px;
   line-height: 1.45;
@@ -33,9 +37,24 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes panelSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.panel-slide {
+  animation: panelSlideIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 :focus-visible {
-  outline: 2px solid var(--accent-focus);
-  outline-offset: -2px;
+  outline: 2px solid var(--accent-terracotta);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

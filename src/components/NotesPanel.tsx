@@ -58,7 +58,7 @@ export function NotesPanel() {
     try {
       setErr(null);
       await invoke<NoteMeta>("notes_write", { path: selectedPath, content });
-      setStatusMsg("Saved");
+      setStatusMsg("Saved locally");
       await loadNotes();
     } catch (e) {
       setErr(typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e));
@@ -113,18 +113,17 @@ export function NotesPanel() {
   return (
     <div className="space-y-2.5">
       {err && (
-        <div role="alert" className="border border-[#E5A93C]/50 bg-[#191B1F] p-2 text-[12px]">
+        <div role="alert" className="rounded-2xl border border-[#E07A5F] bg-[#F3C4AE]/40 p-2.5 text-[12px]">
           {err}
         </div>
       )}
       {statusMsg && (
-        <div className="border border-[#272A30] bg-[#191B1F] px-2 py-1 text-[11px] text-[#E5A93C]">
+        <div className="rounded-full border border-[#3D7A5A]/40 bg-[#E6F0EA] px-3 py-1 text-[11px] font-medium text-[#1F3A2B]">
           {statusMsg}
         </div>
       )}
 
-      {/* Vault Folder & New Note */}
-      <section className="space-y-1.5 border border-[#272A30] bg-[#191B1F] p-2">
+      <section className="space-y-2 rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-3">
         <div className="flex gap-1.5">
           <input
             type="text"
@@ -132,12 +131,12 @@ export function NotesPanel() {
             onChange={(e) => setVaultDir(e.target.value)}
             placeholder="Default: Documents/TreeNotes"
             aria-label="Notes folder path"
-            className="flex-1 border border-[#272A30] bg-[#111214] px-2 py-1 text-[11px] text-[#ECEEF2] placeholder-[#8B92A0]"
+            className="flex-1 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-1 text-[11px] text-[#1F3A2B] placeholder-[#5C6F63]"
           />
           <button
             type="button"
             onClick={() => void handleSaveVaultDir()}
-            className="border border-[#272A30] bg-[#111214] px-2 py-1 text-[11px] hover:border-[#E5A93C]"
+            className="cursor-pointer rounded-full border border-[#E2D9CB] bg-[#F9E4B7] px-3 py-1 text-[11px] font-semibold"
           >
             Set Dir
           </button>
@@ -148,37 +147,38 @@ export function NotesPanel() {
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder="New note title..."
-            className="flex-1 border border-[#272A30] bg-[#111214] px-2 py-1 text-[12px] text-[#ECEEF2] placeholder-[#8B92A0]"
+            className="flex-1 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-1.5 text-[12px] text-[#1F3A2B] placeholder-[#5C6F63]"
           />
           <button
             type="button"
             onClick={() => void handleCreate()}
-            className="border border-[#E5A93C] bg-[#E5A93C]/15 px-2.5 py-1 text-[11px] font-medium"
+            className="cursor-pointer rounded-full bg-[#3D7A5A] px-3.5 py-1.5 text-[11px] font-semibold text-[#FBF7F0]"
           >
-            New
+            + Note
           </button>
         </div>
       </section>
 
-      {/* Note List */}
-      <section className="border border-[#272A30] bg-[#191B1F] p-2">
+      <section className="rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-2.5">
         {notes.length === 0 ? (
-          <p className="text-[12px] text-[#8B92A0]">
-            Copy text in any window and press <kbd className="text-[#ECEEF2]">Ctrl+Shift+S</kbd> to clip it here.
+          <p className="p-2 text-center text-[12px] text-[#5C6F63]">
+            Copy text anywhere and press <kbd className="font-semibold text-[#1F3A2B]">Ctrl+Shift+S</kbd> to save it here.
           </p>
         ) : (
-          <ul className="max-h-32 space-y-1 overflow-y-auto">
+          <div className="grid max-h-32 grid-cols-2 gap-1.5 overflow-y-auto">
             {notes.map((n) => (
-              <li
+              <div
                 key={n.path}
-                className={`flex items-center justify-between px-1.5 py-1 text-[12px] ${
-                  selectedPath === n.path ? "bg-[#111214] text-[#E5A93C]" : "text-[#ECEEF2]"
+                className={`flex items-center justify-between rounded-full border px-3 py-1 text-[11px] font-medium ${
+                  selectedPath === n.path
+                    ? "border-[#E07A5F] bg-[#F3C4AE] text-[#1F3A2B]"
+                    : "border-[#E2D9CB] bg-[#FBF7F0] text-[#1F3A2B]"
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => void openNote(n.path)}
-                  className="flex-1 truncate text-left"
+                  className="flex-1 cursor-pointer truncate text-left"
                 >
                   {n.title}.md
                 </button>
@@ -186,29 +186,28 @@ export function NotesPanel() {
                   type="button"
                   onClick={() => void handleDelete(n.path)}
                   aria-label={`Delete ${n.title}`}
-                  className="ml-2 text-[#8B92A0] hover:text-[#ECEEF2]"
+                  className="ml-1.5 cursor-pointer text-[#5C6F63] hover:text-[#1F3A2B]"
                 >
                   ×
                 </button>
-              </li>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
       </section>
 
-      {/* Markdown Editor */}
       {selectedPath && (
-        <section className="space-y-1.5 border border-[#272A30] bg-[#191B1F] p-2">
+        <section className="space-y-2 rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-3">
           <textarea
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            rows={10}
-            className="w-full resize-y border border-[#272A30] bg-[#111214] p-2 font-mono text-[12px] text-[#ECEEF2]"
+            rows={8}
+            className="w-full resize-y rounded-2xl border border-[#E2D9CB] bg-[#FBF7F0] p-2.5 font-mono text-[12px] text-[#1F3A2B]"
           />
           <button
             type="button"
             onClick={() => void handleSave()}
-            className="w-full border border-[#E5A93C] bg-[#E5A93C]/15 py-1.5 text-[12px] font-medium"
+            className="w-full cursor-pointer rounded-full bg-[#3D7A5A] py-1.5 text-[12px] font-semibold text-[#FBF7F0]"
           >
             Save Note
           </button>

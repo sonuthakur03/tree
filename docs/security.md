@@ -1,5 +1,5 @@
 # Security Review (`docs/security.md`)
-**Owner:** `tara` / `vex` (QA & Security, Read-Only on Code) | **Status:** Baseline Threat Model + Phases 0–6 Audits + Sprint 2 Security Controls
+**Owner:** `tara` / `vex` (QA & Security, Read-Only on Code) | **Status:** Baseline Threat Model + Phases 0–6 Audits + Sprint 2 Security Controls + Sprint 3 Audit
 
 ## Threat Model & Mandatory Controls
 1. **Loopback IPC (`127.0.0.1:17321`):** Must bind strictly to `127.0.0.1` (never `0.0.0.0`) so LAN devices cannot query or mutate Focus Mode state.
@@ -96,3 +96,40 @@
 2. **Silent Subprocess (`CREATE_NO_WINDOW`):**
    - On Windows, `Command::new("yt-dlp")` uses `.creation_flags(0x08000000)` (`CREATE_NO_WINDOW`) via `std::os::windows::process::CommandExt` to suppress transient CMD console popups during search and audio download.
    - `CREATE_NO_WINDOW` only controls window visibility and does **not** relax argument-array injection safety: all arguments must continue to be passed via `.arg(...)` / `.args([...])` (never `cmd /C` shell interpolation).
+
+## Sprint 3 Audit (Wider Botanical UI, Offline MP3 Library & Playlists, Hybrid Gemini + Ollama AI)
+Verified against `src-tauri/src/window.rs`, `src-tauri/src/music.rs`, `src-tauri/src/db/mod.rs`, `src-tauri/src/db/schema.sql`, `src-tauri/src/ai.rs`, `src-tauri/src/lib.rs`, `src-tauri/tauri.conf.json`, `src-tauri/capabilities/default.json`, and `src/` (`task-567`: `npm run build` `1.95s`, `cargo fmt --check` exit `0`, `cargo clippy -- -D warnings` `0` warnings, `cargo test` `20 passed; 0 failed` in `0.02s`, release `tree-sidebar.exe` `18,149,888` bytes in `1m 05s`).
+
+1. **Offline MP3 Downloads & Directory Canonicalization (`src-tauri/src/music.rs`, `src-tauri/src/lib.rs`):**
+   - `download_track_permanently` and `list_downloaded_tracks` both invoke `std::fs::create_dir_all(download_dir)` followed by `std::fs::canonicalize(download_dir)` (`AppError::InvalidPath` on failure) before writing or enumerating files inside `canon_dir`.
+   - `download_track_permanently` validates that the source URL starts with `https://` or `http://` (`AppError::Validation` otherwise), targets `canon_dir.join("%(title)s [%(id)s].%(ext)s")`, and invokes `yt-dlp` via typed `cmd.args([...])`.
+   - `list_downloaded_tracks` iterates `std::fs::read_dir(&canon_dir)`, ignores non-files (`!path.is_file()`), and restricts enumerated extensions to `mp3`, `m4a`, `flac`, `wav`, and `ogg`.
+   - *Remaining Low Risks & Recommendations:*
+     - `resolve_music_download_root` (`src-tauri/src/lib.rs`) allows an optional IPC `save_dir` override (similar to `capture_region_screenshot`) and `download_track_permanently` builds `TrackResult.source` from `yt-dlp`'s `--print after_move:filepath` output without re-canonicalizing and asserting `canon_path.starts_with(&canon_dir)`. Recommend restricting arbitrary `save_dir` overrides and validating post-move path containment inside `canon_dir`.
+     - `MusicController::play` (`TrackKind::Local`) still opens arbitrary existing files (`p.exists() && p.is_file()`) without confining paths to the music download directory (carried forward from Phase 4).
+     - `std::fs::canonicalize` on Windows yields `\\?\` verbatim paths; confirm `yt-dlp` + `ffmpeg` handle `\\?\` output paths cleanly during live manual testing (`TC-8.2`).
+
+2. **Silent Subprocess Execution (`CREATE_NO_WINDOW`, `src-tauri/src/music.rs`):**
+   - `apply_no_window` sets `cmd.creation_flags(0x0800_0000)` (`CREATE_NO_WINDOW`) under `#[cfg(target_os = "windows")]` on all three `Command::new("yt-dlp")` call sites: `search_yt_dlp`, `download_yt_audio`, and `download_track_permanently`.
+   - All `yt-dlp` invocations pass arguments exclusively via typed `cmd.args([...])` slices (zero `cmd /C` shell interpolation). `search_yt_dlp` prefixes queries with `ytsearch{fetch_count}:{clean}` and the download functions require `http://`/`https://` prefixes, preventing leading-`-` CLI flag injection.
+   - `rank_official_tracks` performs pure in-memory duration filtering (`30..=900` seconds when present) and title/artist scoring with zero network or shell side effects (verified by `ranks_official_topic_artists_above_noise`).
+
+3. **Hybrid Gemini HTTPS Header Auth & Low-RAM Ollama Fallback (`src-tauri/src/ai.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/db/mod.rs`, `src/components/AiPanel.tsx`):**
+   - `call_gemini_once` posts to `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` (`GEMINI_API_BASE`) over `reqwest` (`rustls-tls`, `30s` timeout) and transmits `gemini_api_key` strictly via `.header("x-goog-api-key", api_key)` — **not** in the URL query string.
+   - `call_gemini_once` maps transport/status/parse errors to generic strings (`"Network error"`, `"HTTP {status}"`, `"Read error"`, `"Empty Gemini response"`) without leaking `gemini_api_key` in error events or UI messages.
+   - `AiPanel.tsx` masks the API key field using `<input type="password" ...>` and `db::update_settings` trims blank keys to `None` while restricting `ai_provider` to `"gemini"` or `"ollama"`.
+   - When `provider == "gemini"` lacks a key or returns an error, `AiController::stream_chat` emits a fallback notice and routes to loopback-only Ollama (`http://127.0.0.1:11434/api/chat`) using `fallback_model` (`settings.default_ai_model`, default `qwen2.5:3b`) with `keep_alive: "2m"` and `options.num_ctx: 2048` (verified offline by `parses_gemini_generate_content_response_offline` and `parses_ollama_tags_and_stream_chunks_offline`).
+   - *Remaining Low Risks & Recommendations:*
+     - `call_gemini_once` formats `{GEMINI_API_BASE}/{model}:generateContent` without validating `model` characters (including free-text `Custom model ID...` input in `AiPanel.tsx`). Recommend validating `model` against `[A-Za-z0-9._:-]+` (`AppError::Validation`) to reject `/`, `?`, `#`, or `..` path/query characters.
+     - `gemini_api_key` is stored as JSON inside local `tree.db` (`app_local_data_dir`) and returned in `settings_get` IPC payloads rather than encrypted with Windows DPAPI/Credential Manager; acceptable for local-only user storage, with OS keyring encryption recommended for defense-in-depth.
+
+4. **SQLite Playlist Parameterization & Cascade Integrity (`src-tauri/src/db/schema.sql`, `src-tauri/src/db/mod.rs`):**
+   - `schema.sql` enforces `PRAGMA foreign_keys = ON;` and defines `music_playlists` and `music_playlist_tracks` with `playlist_id INTEGER NOT NULL REFERENCES music_playlists(id) ON DELETE CASCADE` and `kind TEXT NOT NULL CHECK (kind IN ('youtube', 'local'))`.
+   - `create_playlist`, `list_playlists`, `add_track_to_playlist`, and `delete_playlist` execute parameterized `rusqlite::params![...]` queries (`?1`..`?8`), with `create_playlist` rejecting empty names via `AppError::Validation`.
+   - Verified offline by `playlist_crud_and_cascade_delete`.
+
+5. **Window Geometry, CSP & Frontend Hardening (`src-tauri/tauri.conf.json`, `src-tauri/src/window.rs`, `src-tauri/capabilities/default.json`, `src/`):**
+   - `tauri.conf.json` configures `440×640` transparent undecorated window bounds with `withGlobalTauri: false` and strict CSP (`default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:`).
+   - `capabilities/default.json` grants only `core:default`, `notification:default`, and `global-shortcut:default` scoped to `windows: ["main"]`.
+   - `apply_window_dock_animated` (`window.rs`) runs a bounded 10-step (`14ms`/step) ease-out cubic transition between `440×640` expanded and `52×56` collapsed coordinates (verified by `dock_geometry_expanded_wider_centered` and `dock_geometry_collapsed_logo_tab_flush_to_edge`).
+   - Zero `dangerouslySetInnerHTML` usages exist across `src/**/*.tsx`. (Phase 2 Medium finding on untrusted RSS `<link>` URL validation remains open.)

@@ -19,7 +19,7 @@ use tauri::{
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::ai::{AiController, ChatMessage, OllamaStatus};
-use crate::db::{AppSettings, AppSettingsPatch, DbState, DockEdge};
+use crate::db::{AppSettings, AppSettingsPatch, DbState, DockEdge, MusicPlaylist};
 use crate::error::AppError;
 use crate::feeds::{
     fetch_live_quote, fetch_live_rss, validate_http_url, validate_stock_symbol, FeedError,
@@ -29,13 +29,16 @@ use crate::focus::{
     capture_screen_png, FocusConfig, FocusController, FocusRule, FocusRuleInput, FocusState,
     ScreenRegion, ScreenshotResult,
 };
-use crate::music::{search_yt_dlp, MusicController, PlaybackState, TrackKind, TrackResult};
+use crate::music::{
+    download_track_permanently, list_downloaded_tracks, search_yt_dlp, MusicController,
+    PlaybackState, TrackKind, TrackResult,
+};
 use crate::notes::{
     append_clip, delete_note, list_markdown_notes, read_clipboard_text, read_note, write_note,
     NoteClipEvent, NoteMeta,
 };
 use crate::timer::{TimerController, TimerSession, TimerStartRequest, TimerState};
-use crate::window::{apply_window_dock, WindowController, WindowState};
+use crate::window::{apply_window_dock, apply_window_dock_animated, WindowController, WindowState};
 
 fn resolve_notes_root(
     app: &AppHandle,
@@ -75,13 +78,32 @@ fn resolve_screenshot_root(
     Ok(pics.join("TreeSnaps"))
 }
 
+fn resolve_music_download_root(
+    app: &AppHandle,
+    db: &DbState,
+    override_dir: Option<String>,
+) -> Result<PathBuf, AppError> {
+    if let Some(d) = override_dir.filter(|s| !s.trim().is_empty()) {
+        return Ok(PathBuf::from(d));
+    }
+    let settings = db.get_settings()?;
+    if let Some(d) = settings.music_download_dir {
+        return Ok(PathBuf::from(d));
+    }
+    let audio = app
+        .path()
+        .audio_dir()
+        .map_err(|e| AppError::Io(e.to_string()))?;
+    Ok(audio.join("TreeMusic"))
+}
+
 #[tauri::command]
 fn window_get_state(ctrl: State<'_, WindowController>) -> Result<WindowState, AppError> {
     ctrl.get_state()
 }
 
 #[tauri::command]
-fn toggle_sidebar_dock(
+async fn toggle_sidebar_dock(
     app: AppHandle,
     db: State<'_, DbState>,
     ctrl: State<'_, WindowController>,
@@ -91,7 +113,8 @@ fn toggle_sidebar_dock(
     let win = app
         .get_webview_window("main")
         .ok_or_else(|| AppError::Window("Main window not found".to_string()))?;
-    apply_window_dock(&win, edge, collapsed)?;
+    let prev = ctrl.get_state()?;
+    apply_window_dock_animated(&win, prev.collapsed, edge, collapsed).await?;
     let next = ctrl.set_state(edge, collapsed)?;
     let _ = db.update_settings(AppSettingsPatch {
         dock_edge: Some(edge),
@@ -437,6 +460,64 @@ fn music_queue_next(
     Ok(state)
 }
 
+#[tauri::command]
+async fn music_download(
+    app: AppHandle,
+    db: State<'_, DbState>,
+    url: String,
+    save_dir: Option<String>,
+) -> Result<TrackResult, AppError> {
+    let root = resolve_music_download_root(&app, &db, save_dir)?;
+    tokio::task::spawn_blocking(move || download_track_permanently(&url, &root))
+        .await
+        .map_err(|e| AppError::Media(e.to_string()))?
+}
+
+#[tauri::command]
+fn music_list_downloads(
+    app: AppHandle,
+    db: State<'_, DbState>,
+    save_dir: Option<String>,
+) -> Result<Vec<TrackResult>, AppError> {
+    let root = resolve_music_download_root(&app, &db, save_dir)?;
+    list_downloaded_tracks(&root)
+}
+
+#[tauri::command]
+fn playlist_list(db: State<'_, DbState>) -> Result<Vec<MusicPlaylist>, AppError> {
+    db.list_playlists()
+}
+
+#[tauri::command]
+fn playlist_create(db: State<'_, DbState>, name: String) -> Result<MusicPlaylist, AppError> {
+    db.create_playlist(&name)
+}
+
+#[tauri::command]
+fn playlist_delete(db: State<'_, DbState>, id: i64) -> Result<(), AppError> {
+    db.delete_playlist(id)
+}
+
+#[tauri::command]
+fn playlist_add_track(
+    db: State<'_, DbState>,
+    playlist_id: i64,
+    track: TrackResult,
+) -> Result<(), AppError> {
+    db.add_track_to_playlist(playlist_id, &track)
+}
+
+#[tauri::command]
+fn playlist_play(
+    app: AppHandle,
+    music: State<'_, MusicController>,
+    tracks: Vec<TrackResult>,
+) -> Result<PlaybackState, AppError> {
+    let state = music.play_playlist(tracks)?;
+    let _ = app.emit("music-state", &state);
+    Ok(state)
+}
+
 // --- Phase 5: Focus Mode & Region Screenshot ---
 #[tauri::command]
 fn focus_start(
@@ -702,6 +783,13 @@ pub fn run() {
             music_get_state,
             music_queue_add,
             music_queue_next,
+            music_download,
+            music_list_downloads,
+            playlist_list,
+            playlist_create,
+            playlist_delete,
+            playlist_add_track,
+            playlist_play,
             focus_start,
             focus_stop,
             focus_get_state,

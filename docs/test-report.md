@@ -1,5 +1,5 @@
 # Test Report (`docs/test-report.md`)
-**Owner:** `tara` (QA Engineer) | **Status:** Phases 0–6 Automated Build, Lint & Unit Tests PASS (`17 passed; 0 failed`); Sprint 2 Test Cases Planned (`TC-7.1`–`TC-7.3`); Live GUI/Desktop/Browser Checks Pending Manual Verification
+**Owner:** `tara` (QA Engineer) | **Status:** Phases 0–6 + Sprint 3 Automated Build, Lint & Unit Tests PASS (`20/20` in `task-567`); Live GUI/Desktop/Browser Checks Pending Manual Verification
 
 ## Test Execution Matrix
 | ID | Phase | Description | Status | Measured Output |
@@ -23,6 +23,9 @@
 | `TC-7.1` | Sprint 2 | Gemini API + Ollama fallback (Cloud AI mode with local API key over HTTPS + automatic/manual fallback to `127.0.0.1:11434` when offline or unconfigured) | **PLANNED (Sprint 2)** | Verify user-supplied Gemini API key persists in `tree.db` (`app_settings`) or `.env`, Cloud AI streams over HTTPS (`rustls-tls`), and missing key / network failure falls back cleanly to local Ollama without exposing raw key in logs/UI. |
 | `TC-7.2` | Sprint 2 | Click-anywhere-to-unhide + draggable shorter window | **PLANNED (Sprint 2)** | Verify collapsed pill/docked edge unhides on click anywhere on the collapsed surface, expanded sidebar supports shorter height + drag repositioning without breaking edge docking or clipping panel controls. |
 | `TC-7.3` | Sprint 2 | Silent `yt-dlp` with zero CMD popup + artist filter | **PLANNED (Sprint 2)** | Verify `Command::new("yt-dlp")` with `CREATE_NO_WINDOW` (`0x08000000`) produces zero visible CMD console windows during search/download on Windows, and artist filter accurately scopes/filters search results without shell injection. |
+| `TC-8.1` | Sprint 3 | Wider `440×640px` Warm Botanical UI + smooth slide + edge-attached `52×56px` logo tab | **PASS (Automated 20/20) / MANUAL VERIFICATION REQUIRED (Live Desktop)** | `task-567`: `npm run build` (`tsc && vite build`) `1.95s`, `cargo fmt --check` exit `0`, `cargo clippy -- -D warnings` `0` warnings, `cargo test` `20 passed; 0 failed` (`0.02s` — includes `dock_geometry_expanded_wider_centered` for `440×640` and `dock_geometry_collapsed_logo_tab_flush_to_edge` for `52×56`), and release `tree-sidebar.exe` (`18,149,888` bytes, `1m 05s`). Live visual check of Warm Botanical palette/CSS (`src/index.css`), `.panel-slide` (`220ms`), 10-step `apply_window_dock_animated` slide, and `52×56px` collapsed logo-tab click-to-expand on desktop requires manual verification. |
+| `TC-8.2` | Sprint 3 | SQLite playlists + permanent MP3 downloads (`download_track_permanently` / `list_downloaded_tracks` / `CREATE_NO_WINDOW`) | **PASS (Automated 20/20) / MANUAL VERIFICATION REQUIRED (Live Desktop)** | `task-567`: `cargo test` `20 passed; 0 failed` (`0.02s` — includes `playlist_crud_and_cascade_delete`, `ranks_official_topic_artists_above_noise`, `parses_yt_dlp_json_line_offline`, and `clamps_volume_and_manages_queue`), `cargo fmt --check` exit `0`, `cargo clippy -- -D warnings` `0` warnings, `npm run build` `1.95s`, release `tree-sidebar.exe` `18,149,888` bytes. Live `yt-dlp` download to `Music/TreeMusic`, zero CMD popup (`CREATE_NO_WINDOW`), playlist persistence across restarts, and MP3 playback require manual desktop verification. |
+| `TC-8.3` | Sprint 3 | Hybrid Gemini 2.5 Pro/Flash + custom model ID + Ollama 3B fallback (`qwen2.5:3b`) | **PASS (Automated 20/20) / MANUAL VERIFICATION REQUIRED (Live Desktop)** | `task-567`: `cargo test` `20 passed; 0 failed` (`0.02s` — includes `parses_gemini_generate_content_response_offline`, `parses_ollama_tags_and_stream_chunks_offline`, and `settings_roundtrip_and_patch`), `cargo fmt --check` exit `0`, `cargo clippy -- -D warnings` `0` warnings, `npm run build` `1.95s`, release `tree-sidebar.exe` `18,149,888` bytes. Live Gemini 2.5 Pro/Flash/custom model HTTPS requests (`x-goog-api-key` header) and offline fallback to `127.0.0.1:11434` (`qwen2.5:3b`) require manual desktop verification. |
 
 ## Phase 0 Environment & Storage Measurements
 - **Install Run (`task-164`):** `winget` install completed in `11m0s` (exit code `0`).
@@ -33,3 +36,11 @@
   - `C:\Users\Acer\AppData\Local\Programs\Ollama`: `3471.57 MB`
   - `C:\Users\Acer\.ollama`: `0 MB` (`2535 bytes`, no LLM weights pulled yet)
   - `C:\Users\Acer\AppData\Local\Microsoft\WinGet\Packages` (`yt-dlp`, `FFmpeg`, `Deno`): `1301.87 MB`
+
+## Sprint 3 Automated Verification (`task-567`)
+- **`npm run build` (`tsc && vite build`):** **PASS** (`1.95s`)
+- **`cargo fmt --check`:** **PASS** (exit `0`)
+- **`cargo clippy -- -D warnings`:** **PASS** (`0` warnings)
+- **`cargo test`:** **PASS** (`20 passed; 0 failed` in `0.02s`)
+- **Release Binary (`tree-sidebar.exe`):** **PASS** (`18,149,888` bytes, `1m 05s` release build)
+- **Live Desktop / Browser Checks (`TC-8.1`–`TC-8.3`, plus prior live UI/OS/extension TCs):** **MANUAL VERIFICATION REQUIRED** — verify interactively via `tree-sidebar.exe` or `npm run tauri dev`.

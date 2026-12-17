@@ -8,7 +8,17 @@ use serde::{Deserialize, Serialize};
 use crate::error::AppError;
 use crate::feeds::{NewsItem, RssFeed, StockQuote, StockWatchItem};
 use crate::focus::{FocusModeType, FocusRule, FocusRuleInput, FocusRuleKind};
+use crate::music::{TrackKind, TrackResult};
 use crate::timer::{NewTimerSession, TimerMode, TimerSession};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MusicPlaylist {
+    pub id: i64,
+    pub name: String,
+    pub tracks: Vec<TrackResult>,
+    pub created_at_unix: i64,
+}
 
 const SCHEMA_SQL: &str = include_str!("schema.sql");
 
@@ -26,6 +36,7 @@ pub struct AppSettings {
     pub notes_vault_dir: Option<String>,
     pub inbox_note_filename: String,
     pub screenshot_dir: Option<String>,
+    pub music_download_dir: Option<String>,
     pub toggle_hotkey: String,
     pub clip_hotkey: String,
     pub default_ai_model: String,
@@ -41,6 +52,7 @@ impl Default for AppSettings {
             notes_vault_dir: None,
             inbox_note_filename: "inbox.md".to_string(),
             screenshot_dir: None,
+            music_download_dir: None,
             toggle_hotkey: "Ctrl+Alt+Space".to_string(),
             clip_hotkey: "Ctrl+Shift+S".to_string(),
             default_ai_model: "qwen2.5:3b".to_string(),
@@ -58,6 +70,7 @@ pub struct AppSettingsPatch {
     pub notes_vault_dir: Option<String>,
     pub inbox_note_filename: Option<String>,
     pub screenshot_dir: Option<String>,
+    pub music_download_dir: Option<String>,
     pub toggle_hotkey: Option<String>,
     pub clip_hotkey: Option<String>,
     pub default_ai_model: Option<String>,
@@ -142,6 +155,13 @@ impl DbState {
         }
         if let Some(dir) = patch.screenshot_dir {
             current.screenshot_dir = if dir.trim().is_empty() {
+                None
+            } else {
+                Some(dir)
+            };
+        }
+        if let Some(dir) = patch.music_download_dir {
+            current.music_download_dir = if dir.trim().is_empty() {
                 None
             } else {
                 Some(dir)
@@ -567,6 +587,138 @@ impl DbState {
             .map_err(|e| AppError::Database(e.to_string()))?;
         Ok(())
     }
+
+    pub fn create_playlist(&self, name: &str) -> Result<MusicPlaylist, AppError> {
+        let clean = name.trim();
+        if clean.is_empty() {
+            return Err(AppError::Validation(
+                "Playlist name cannot be empty".to_string(),
+            ));
+        }
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|e| AppError::Internal(e.to_string()))?
+            .as_secs() as i64;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| AppError::Database("Database mutex poisoned".to_string()))?;
+        conn.execute(
+            "INSERT INTO music_playlists (name, created_at_unix) VALUES (?1, ?2)",
+            params![clean, now],
+        )
+        .map_err(|e| AppError::Database(e.to_string()))?;
+        let id = conn.last_insert_rowid();
+        Ok(MusicPlaylist {
+            id,
+            name: clean.to_string(),
+            tracks: Vec::new(),
+            created_at_unix: now,
+        })
+    }
+
+    pub fn list_playlists(&self) -> Result<Vec<MusicPlaylist>, AppError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| AppError::Database("Database mutex poisoned".to_string()))?;
+        let mut stmt = conn
+            .prepare("SELECT id, name, created_at_unix FROM music_playlists ORDER BY id DESC")
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        let playlists = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                ))
+            })
+            .map_err(|e| AppError::Database(e.to_string()))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| AppError::Database(e.to_string()))?;
+
+        let mut out = Vec::new();
+        for (pid, name, created) in playlists {
+            let mut tstmt = conn
+                .prepare(
+                    "SELECT id, track_id, kind, title, artist, duration_secs, source
+                     FROM music_playlist_tracks WHERE playlist_id = ?1 ORDER BY id ASC",
+                )
+                .map_err(|e| AppError::Database(e.to_string()))?;
+            let tracks = tstmt
+                .query_map(params![pid], |row| {
+                    let kind_str: String = row.get(2)?;
+                    Ok(TrackResult {
+                        id: format!("{}:{}", row.get::<_, i64>(0)?, row.get::<_, String>(1)?),
+                        kind: if kind_str == "local" {
+                            TrackKind::Local
+                        } else {
+                            TrackKind::Youtube
+                        },
+                        title: row.get(3)?,
+                        artist: row.get(4)?,
+                        duration_secs: row.get(5)?,
+                        source: row.get(6)?,
+                    })
+                })
+                .map_err(|e| AppError::Database(e.to_string()))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| AppError::Database(e.to_string()))?;
+            out.push(MusicPlaylist {
+                id: pid,
+                name,
+                tracks,
+                created_at_unix: created,
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn add_track_to_playlist(
+        &self,
+        playlist_id: i64,
+        track: &TrackResult,
+    ) -> Result<(), AppError> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|e| AppError::Internal(e.to_string()))?
+            .as_secs() as i64;
+        let kind_str = match track.kind {
+            TrackKind::Youtube => "youtube",
+            TrackKind::Local => "local",
+        };
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| AppError::Database("Database mutex poisoned".to_string()))?;
+        conn.execute(
+            "INSERT INTO music_playlist_tracks
+             (playlist_id, track_id, kind, title, artist, duration_secs, source, added_at_unix)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                playlist_id,
+                track.id,
+                kind_str,
+                track.title,
+                track.artist,
+                track.duration_secs,
+                track.source,
+                now
+            ],
+        )
+        .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(())
+    }
+
+    pub fn delete_playlist(&self, id: i64) -> Result<(), AppError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| AppError::Database("Database mutex poisoned".to_string()))?;
+        conn.execute("DELETE FROM music_playlists WHERE id = ?1", params![id])
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -605,5 +757,33 @@ mod tests {
             })
             .expect_err("path traversal must fail");
         assert!(matches!(err, AppError::Validation(_)));
+    }
+
+    #[test]
+    fn playlist_crud_and_cascade_delete() {
+        let db = DbState::open_in_memory().expect("in-memory db");
+        let pl = db
+            .create_playlist("Morning Sunshine")
+            .expect("create playlist");
+        db.add_track_to_playlist(
+            pl.id,
+            &TrackResult {
+                id: "abc".into(),
+                kind: TrackKind::Youtube,
+                title: "Sunny Acoustic".into(),
+                artist: "Botanical Band".into(),
+                duration_secs: Some(190),
+                source: "https://youtube.com/watch?v=abc".into(),
+            },
+        )
+        .expect("add track");
+
+        let all = db.list_playlists().expect("list playlists");
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].tracks.len(), 1);
+        assert_eq!(all[0].tracks[0].title, "Sunny Acoustic");
+
+        db.delete_playlist(pl.id).expect("delete playlist");
+        assert!(db.list_playlists().expect("list empty").is_empty());
     }
 }

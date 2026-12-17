@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import treeLogo from "./assets/tree-logo.png";
 import { AiPanel } from "./components/AiPanel";
 import { FocusPanel } from "./components/FocusPanel";
 import { MusicPanel } from "./components/MusicPanel";
@@ -23,7 +24,7 @@ export function App() {
   const [winState, setWinState] = useState<WindowState>({
     edge: "right",
     collapsed: false,
-    widthPx: 360,
+    widthPx: 440,
     alwaysOnTop: true,
   });
   const [focusState, setFocusState] = useState<FocusState>({
@@ -41,7 +42,7 @@ export function App() {
     volume: 0.8,
     queue: [],
   });
-  const [activeTab, setActiveTab] = useState<TabId>("notes");
+  const [activeTab, setActiveTab] = useState<TabId>("music");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -100,88 +101,102 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [winState.edge, winState.collapsed]);
 
+  // Edge-attached collapsed logo tab (only the Tree logo, flush to the screen side)
   if (winState.collapsed) {
+    const isRight = winState.edge === "right";
     return (
       <button
         type="button"
         onClick={() => void updateDock(winState.edge, false)}
-        title="Click anywhere to expand Tree"
-        aria-label="Expand Tree sidebar"
-        className="flex h-full w-full cursor-pointer flex-col items-center justify-between bg-[#111214] py-3 text-left hover:bg-[#191B1F]"
-        style={{
-          borderLeft: winState.edge === "right" ? "1px solid #272A30" : "none",
-          borderRight: winState.edge === "left" ? "1px solid #272A30" : "none",
-        }}
+        title="Click to open Tree"
+        aria-label="Open Tree sidebar"
+        className={`flex h-full w-full cursor-pointer items-center justify-center border border-[#E2D9CB] bg-[#FBF7F0] shadow-md transition-transform duration-200 hover:scale-105 ${
+          isRight ? "rounded-l-full border-r-0 pl-1" : "rounded-r-full border-l-0 pr-1"
+        }`}
       >
-        <span className="flex h-7 w-7 items-center justify-center border border-[#272A30] bg-[#191B1F] text-xs font-medium text-[#ECEEF2]">
-          {winState.edge === "right" ? "←" : "→"}
-        </span>
-        <span
-          className="tabular-nums text-[11px] font-medium tracking-widest text-[#8B92A0]"
-          style={{ writingMode: "vertical-rl" }}
-        >
-          TREE
-        </span>
-        <span
-          title={focusState.active ? "Focus Mode: ON" : "Focus Mode: OFF"}
-          className={`h-2.5 w-2.5 rounded-full ${focusState.active ? "bg-[#E5A93C]" : "bg-[#272A30]"}`}
+        <img
+          src={treeLogo}
+          alt="Tree"
+          className="h-9 w-9 rounded-full object-cover shadow-sm"
         />
       </button>
     );
   }
 
+  const isRight = winState.edge === "right";
+
   return (
     <div
-      className="flex h-full w-full flex-col bg-[#111214] text-[#ECEEF2]"
-      style={{
-        borderLeft: winState.edge === "right" ? "1px solid #272A30" : "none",
-        borderRight: winState.edge === "left" ? "1px solid #272A30" : "none",
-      }}
+      className={`flex h-full w-full flex-col overflow-hidden border border-[#E2D9CB] bg-[#FBF7F0] text-[#1F3A2B] shadow-xl transition-all duration-200 ${
+        isRight ? "rounded-l-3xl border-r-0" : "rounded-r-3xl border-l-0"
+      }`}
     >
-      {/* Top Status Bar (36px, draggable) */}
+      {/* Top Draggable Header */}
       <header
         data-tauri-drag-region
-        className="flex h-9 shrink-0 cursor-move items-center justify-between border-b border-[#272A30] px-3"
+        className="flex h-14 shrink-0 cursor-move items-center justify-between px-4 pt-1"
       >
-        <button
-          type="button"
-          data-tauri-drag-region="false"
-          onClick={() => setActiveTab(activeTab === "focus" ? "notes" : "focus")}
-          className="flex cursor-pointer items-center gap-2 text-[12px] font-medium text-[#ECEEF2] hover:text-[#E5A93C]"
-        >
-          <span
-            className={`h-2 w-2 rounded-full ${focusState.active ? "bg-[#E5A93C]" : "bg-[#8B92A0]"}`}
+        <div className="flex items-center gap-2.5" data-tauri-drag-region>
+          <img
+            src={treeLogo}
+            alt="Tree logo"
+            className="h-9 w-9 rounded-full border border-[#E2D9CB] object-cover shadow-xs"
           />
-          <span>Focus: {focusState.active ? "ON" : "OFF"}</span>
-        </button>
+          <div data-tauri-drag-region>
+            <div className="text-[15px] font-bold leading-tight tracking-tight text-[#1F3A2B]">
+              Tree
+            </div>
+            <div className="text-[11px] text-[#5C6F63]">in full bloom</div>
+          </div>
+        </div>
 
         <div data-tauri-drag-region="false" className="flex items-center gap-1.5">
           <button
             type="button"
             data-tauri-drag-region="false"
-            onClick={() => void updateDock(winState.edge === "right" ? "left" : "right", false)}
-            title={`Snap to ${winState.edge === "right" ? "left" : "right"} edge (Ctrl+Alt+D)`}
-            className="border border-[#272A30] bg-[#191B1F] px-2 py-0.5 text-[11px] text-[#8B92A0] hover:text-[#ECEEF2]"
+            onClick={() => setActiveTab(activeTab === "focus" ? "music" : "focus")}
+            className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
+              focusState.active
+                ? "border-[#E07A5F] bg-[#F3C4AE] text-[#1F3A2B]"
+                : "border-[#E2D9CB] bg-[#F4ECE0] text-[#5C6F63] hover:text-[#1F3A2B]"
+            }`}
           >
-            Snap {winState.edge === "right" ? "L" : "R"}
+            <span
+              className={`h-2 w-2 rounded-full ${
+                focusState.active ? "bg-[#E07A5F]" : "bg-[#3D7A5A]"
+              }`}
+            />
+            {focusState.active ? "Focus ON" : "Focus"}
           </button>
+
+          <button
+            type="button"
+            data-tauri-drag-region="false"
+            onClick={() => void updateDock(isRight ? "left" : "right", false)}
+            title={`Snap to ${isRight ? "left" : "right"} edge (Ctrl+Alt+D)`}
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#E2D9CB] bg-[#F4ECE0] text-[11px] font-semibold text-[#1F3A2B] hover:bg-[#F9E4B7]"
+          >
+            {isRight ? "L" : "R"}
+          </button>
+
           <button
             type="button"
             data-tauri-drag-region="false"
             onClick={() => void updateDock(winState.edge, true)}
-            title="Collapse to 44px pill"
-            className="border border-[#272A30] bg-[#191B1F] px-2 py-0.5 text-[11px] text-[#8B92A0] hover:text-[#ECEEF2]"
+            title="Collapse to edge logo"
+            aria-label="Collapse sidebar"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#E2D9CB] bg-[#F4ECE0] text-[13px] font-semibold text-[#1F3A2B] hover:bg-[#F3C4AE]"
           >
-            Hide
+            {isRight ? "›" : "‹"}
           </button>
         </div>
       </header>
 
-      {/* Single-Row Module Navigation (36px) */}
+      {/* Oval Pill Navigation */}
       <nav
         aria-label="Tree modules"
         role="tablist"
-        className="grid h-9 shrink-0 grid-cols-5 border-b border-[#272A30] bg-[#111214]"
+        className="mx-4 mb-2 grid shrink-0 grid-cols-5 gap-1.5 rounded-full border border-[#E2D9CB] bg-[#F4ECE0] p-1"
       >
         {TABS.map((tab, i) => {
           const selected = tab.id === activeTab;
@@ -193,10 +208,10 @@ export function App() {
               aria-selected={selected}
               title={`${tab.label} (Ctrl+${i + 1})`}
               onClick={() => setActiveTab(tab.id)}
-              className={`border-b-2 text-[12px] font-medium ${
+              className={`cursor-pointer rounded-full py-1.5 text-[11px] font-semibold transition-all ${
                 selected
-                  ? "border-[#E5A93C] bg-[#191B1F] text-[#ECEEF2]"
-                  : "border-transparent text-[#8B92A0] hover:text-[#ECEEF2]"
+                  ? "bg-[#F3C4AE] text-[#1F3A2B] shadow-xs"
+                  : "text-[#5C6F63] hover:text-[#1F3A2B]"
               }`}
             >
               {tab.label}
@@ -205,10 +220,13 @@ export function App() {
         })}
       </nav>
 
-      {/* Active Module Workspace */}
-      <main className="flex-1 overflow-y-auto p-3">
+      {/* Active Workspace with Smooth Slide */}
+      <main key={activeTab} className="panel-slide flex-1 overflow-y-auto px-4 pb-3">
         {errorMsg && (
-          <div role="alert" className="mb-3 border border-[#E5A93C]/50 bg-[#191B1F] p-2 text-[12px]">
+          <div
+            role="alert"
+            className="mb-2.5 rounded-2xl border border-[#E07A5F] bg-[#F3C4AE]/40 p-2.5 text-[12px]"
+          >
             {errorMsg}
           </div>
         )}
@@ -225,21 +243,22 @@ export function App() {
         )}
       </main>
 
-      {/* Persistent Mini-Player Bar (44px) */}
-      <footer className="flex h-11 shrink-0 items-center justify-between border-t border-[#272A30] bg-[#191B1F] px-3">
-        <div className="min-w-0 flex-1 pr-2 truncate text-[12px] text-[#ECEEF2]">
-          {playback.currentTrack ? (
-            playback.currentTrack.title
-          ) : (
-            <span className="text-[#8B92A0]">No track playing</span>
-          )}
+      {/* Rounded Pill Mini-Player */}
+      <footer className="mx-4 mb-3 flex h-12 shrink-0 items-center justify-between rounded-full border border-[#E2D9CB] bg-[#E6F0EA] px-3 shadow-xs">
+        <div className="min-w-0 flex-1 pr-2">
+          <div className="truncate text-[12px] font-semibold text-[#1F3A2B]">
+            {playback.currentTrack ? playback.currentTrack.title : "Ready to bloom"}
+          </div>
+          <div className="truncate text-[10px] text-[#5C6F63]">
+            {playback.currentTrack ? playback.currentTrack.artist : "Pick a track or playlist"}
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             disabled={!playback.currentTrack}
             onClick={() => void togglePlayPause()}
-            className="border border-[#272A30] px-2 py-0.5 text-[11px] text-[#ECEEF2] disabled:text-[#8B92A0]/40"
+            className="cursor-pointer rounded-full bg-[#3D7A5A] px-3 py-1 text-[11px] font-semibold text-[#FBF7F0] disabled:opacity-40"
           >
             {playback.status === "playing" ? "Pause" : "Play"}
           </button>
@@ -247,9 +266,9 @@ export function App() {
             type="button"
             disabled={playback.queue.length === 0}
             onClick={() => void nextTrack()}
-            className="border border-[#272A30] px-2 py-0.5 text-[11px] text-[#ECEEF2] disabled:text-[#8B92A0]/40"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#E2D9CB] bg-[#FBF7F0] text-[11px] font-bold text-[#1F3A2B] disabled:opacity-40"
           >
-            Next
+            ›
           </button>
         </div>
       </footer>

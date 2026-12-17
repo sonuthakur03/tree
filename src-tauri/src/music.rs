@@ -284,6 +284,27 @@ impl MusicController {
             Some(next_track.artist),
         )
     }
+
+    pub fn play_playlist(&self, tracks: Vec<TrackResult>) -> Result<PlaybackState, AppError> {
+        if tracks.is_empty() {
+            return Err(AppError::Validation("Playlist has no tracks".to_string()));
+        }
+        let mut iter = tracks.into_iter();
+        let first = iter.next().expect("non-empty playlist");
+        {
+            let mut guard = self
+                .state
+                .lock()
+                .map_err(|_| AppError::Media("Music mutex poisoned".to_string()))?;
+            guard.queue = iter.collect();
+        }
+        self.play(
+            first.source,
+            Some(first.kind),
+            Some(first.title),
+            Some(first.artist),
+        )
+    }
 }
 
 /// Searches YouTube via `yt-dlp` using typed args (no shell interpolation).
@@ -438,6 +459,107 @@ fn download_yt_audio(url: &str, cache_dir: &Path) -> Result<PathBuf, AppError> {
         ));
     }
     Ok(path)
+}
+
+/// Downloads a YouTube track permanently as MP3 into `download_dir` (with CREATE_NO_WINDOW).
+pub fn download_track_permanently(url: &str, download_dir: &Path) -> Result<TrackResult, AppError> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(AppError::Validation("Invalid YouTube URL".to_string()));
+    }
+    std::fs::create_dir_all(download_dir).map_err(|e| AppError::Io(e.to_string()))?;
+    let canon_dir =
+        std::fs::canonicalize(download_dir).map_err(|e| AppError::InvalidPath(e.to_string()))?;
+
+    let out_tmpl = canon_dir.join("%(title)s [%(id)s].%(ext)s");
+    let mut cmd = Command::new("yt-dlp");
+    cmd.args([
+        "-f",
+        "bestaudio[ext=m4a]/bestaudio/best",
+        "-x",
+        "--audio-format",
+        "mp3",
+        "--no-playlist",
+        "--no-warnings",
+        "--print",
+        "after_move:filepath",
+        "-o",
+        &out_tmpl.to_string_lossy(),
+        url,
+    ]);
+    apply_no_window(&mut cmd);
+    let output = cmd
+        .output()
+        .map_err(|e| AppError::Media(format!("yt-dlp download failed: {e}")))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(AppError::Media(format!("yt-dlp download error: {stderr}")));
+    }
+
+    let path_str = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .last()
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let path = PathBuf::from(&path_str);
+    if !path.exists() {
+        return Err(AppError::Media(
+            "Download completed but file not found".to_string(),
+        ));
+    }
+    let title = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Downloaded Track")
+        .to_string();
+
+    Ok(TrackResult {
+        id: path.to_string_lossy().to_string(),
+        kind: TrackKind::Local,
+        title,
+        artist: "Saved Offline".to_string(),
+        duration_secs: None,
+        source: path.to_string_lossy().to_string(),
+    })
+}
+
+/// Lists local downloaded audio tracks in `download_dir`.
+pub fn list_downloaded_tracks(download_dir: &Path) -> Result<Vec<TrackResult>, AppError> {
+    std::fs::create_dir_all(download_dir).map_err(|e| AppError::Io(e.to_string()))?;
+    let canon_dir =
+        std::fs::canonicalize(download_dir).map_err(|e| AppError::InvalidPath(e.to_string()))?;
+    let mut tracks = Vec::new();
+    let entries = std::fs::read_dir(&canon_dir).map_err(|e| AppError::Io(e.to_string()))?;
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_lowercase())
+            .unwrap_or_default();
+        if matches!(ext.as_str(), "mp3" | "m4a" | "flac" | "wav" | "ogg") {
+            let title = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Audio")
+                .to_string();
+            let path_str = path.to_string_lossy().to_string();
+            tracks.push(TrackResult {
+                id: path_str.clone(),
+                kind: TrackKind::Local,
+                title,
+                artist: "Saved Offline".to_string(),
+                duration_secs: None,
+                source: path_str,
+            });
+        }
+    }
+    Ok(tracks)
 }
 
 #[cfg(test)]

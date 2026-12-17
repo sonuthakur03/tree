@@ -14,11 +14,9 @@ export function NewsPanel() {
   const [items, setItems] = useState<NewsItem[]>([]);
   const [newsCached, setNewsCached] = useState(false);
   const [feedInput, setFeedInput] = useState("");
-
   const [watchlist, setWatchlist] = useState<StockWatchItem[]>([]);
   const [quotes, setQuotes] = useState<StockQuote[]>([]);
   const [stockInput, setStockInput] = useState("");
-
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -59,7 +57,7 @@ export function NewsPanel() {
       setStockInput("");
       await refreshAll();
     } catch (e) {
-      setErr(typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e));
+      setErr(String(e));
     }
   }
 
@@ -76,7 +74,7 @@ export function NewsPanel() {
       setFeedInput("");
       await refreshAll();
     } catch (e) {
-      setErr(typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e));
+      setErr(String(e));
     }
   }
 
@@ -102,59 +100,59 @@ export function NewsPanel() {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-medium text-[#8B92A0]">
+        <span className="text-[11px] font-semibold text-[#5C6F63]">
           Markets & Global RSS {newsCached ? "(Cached)" : ""}
         </span>
         <button
           type="button"
           onClick={() => void refreshAll()}
           disabled={loading}
-          className="border border-[#272A30] bg-[#191B1F] px-2 py-0.5 text-[11px] text-[#ECEEF2] hover:border-[#E5A93C]"
+          className="cursor-pointer rounded-full bg-[#3D7A5A] px-3 py-1 text-[11px] font-semibold text-[#FBF7F0]"
         >
-          {loading ? "Refreshing..." : "Refresh"}
+          {loading ? "Syncing..." : "Refresh"}
         </button>
       </div>
 
       {err && (
-        <div role="alert" className="border border-[#E5A93C]/50 bg-[#191B1F] p-2 text-[12px]">
+        <div role="alert" className="rounded-2xl border border-[#E07A5F] bg-[#F3C4AE]/40 p-2 text-[12px]">
           {err}
         </div>
       )}
 
-      {/* Stock Watchlist */}
-      <section className="border border-[#272A30] bg-[#191B1F] p-2.5">
-        <div className="mb-2 flex gap-1.5">
+      {/* Bento Stocks Grid */}
+      <section className="space-y-2 rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-3">
+        <div className="flex gap-1.5">
           <input
             type="text"
             value={stockInput}
             onChange={(e) => setStockInput(e.target.value)}
-            placeholder="Add symbol (e.g. NVDA, BTC-USD)"
-            className="flex-1 border border-[#272A30] bg-[#111214] px-2 py-1 text-[12px] text-[#ECEEF2] placeholder-[#8B92A0]"
+            placeholder="Symbol (NVDA, BTC-USD)"
+            className="flex-1 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-1 text-[12px] text-[#1F3A2B]"
           />
           <button
             type="button"
             onClick={() => void handleAddStock()}
-            className="border border-[#272A30] bg-[#111214] px-2.5 py-1 text-[11px] hover:border-[#E5A93C]"
+            className="cursor-pointer rounded-full bg-[#F9E4B7] px-3 py-1 text-[11px] font-semibold"
           >
-            Add
+            + Add
           </button>
         </div>
 
         {watchlist.length === 0 ? (
-          <div className="flex items-center justify-between text-[12px] text-[#8B92A0]">
-            <span>No symbols tracked.</span>
+          <div className="flex items-center justify-between text-[12px] text-[#5C6F63]">
+            <span>No tickers tracked yet.</span>
             <button
               type="button"
               onClick={() => void loadStarterPack()}
-              className="text-[#E5A93C] hover:underline"
+              className="cursor-pointer rounded-full bg-[#F3C4AE] px-3 py-1 text-[11px] font-semibold text-[#1F3A2B]"
             >
               Load defaults
             </button>
           </div>
         ) : (
-          <div className="space-y-1">
+          <div className="grid grid-cols-3 gap-1.5">
             {watchlist.map((w) => {
               const q = quotes.find((item) => item.symbol === w.symbol);
               const price = q?.price ?? w.lastPrice;
@@ -163,34 +161,33 @@ export function NewsPanel() {
               return (
                 <div
                   key={w.symbol}
-                  className="flex items-center justify-between border-b border-[#272A30]/60 py-1 text-[12px] last:border-b-0"
+                  className="rounded-2xl border border-[#E2D9CB] bg-[#FBF7F0] p-2"
                 >
-                  <span className="font-medium text-[#ECEEF2]">{w.symbol}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="tabular-nums text-[#ECEEF2]">
-                      {price !== null && price !== undefined ? price.toFixed(2) : "--"}
-                    </span>
-                    <span
-                      className={`tabular-nums text-[11px] ${
-                        pct === null || pct === undefined
-                          ? "text-[#8B92A0]"
-                          : pos
-                            ? "text-emerald-400"
-                            : "text-rose-400"
-                      }`}
-                    >
-                      {pct !== null && pct !== undefined
-                        ? `${pos ? "+" : ""}${pct.toFixed(2)}%`
-                        : "--"}
-                    </span>
+                  <div className="flex items-center justify-between text-[11px] font-bold">
+                    <span>{w.symbol}</span>
                     <button
                       type="button"
                       onClick={() => void handleRemoveStock(w.symbol)}
-                      aria-label={`Remove ${w.symbol}`}
-                      className="text-[#8B92A0] hover:text-[#ECEEF2]"
+                      className="text-[#5C6F63] hover:text-[#1F3A2B]"
                     >
                       ×
                     </button>
+                  </div>
+                  <div className="tabular-nums mt-0.5 text-[12px] font-semibold">
+                    {price !== null && price !== undefined ? price.toFixed(2) : "--"}
+                  </div>
+                  <div
+                    className={`tabular-nums text-[10px] font-semibold ${
+                      pct === null || pct === undefined
+                        ? "text-[#5C6F63]"
+                        : pos
+                          ? "text-[#3D7A5A]"
+                          : "text-[#E07A5F]"
+                    }`}
+                  >
+                    {pct !== null && pct !== undefined
+                      ? `${pos ? "+" : ""}${pct.toFixed(2)}%`
+                      : "--"}
                   </div>
                 </div>
               );
@@ -199,38 +196,37 @@ export function NewsPanel() {
         )}
       </section>
 
-      {/* RSS Feeds & Headlines */}
-      <section className="border border-[#272A30] bg-[#191B1F] p-2.5">
-        <div className="mb-2 flex gap-1.5">
+      {/* RSS News Section */}
+      <section className="space-y-2 rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-3">
+        <div className="flex gap-1.5">
           <input
             type="url"
             value={feedInput}
             onChange={(e) => setFeedInput(e.target.value)}
-            placeholder="Add RSS/Atom URL (https://...)"
-            className="flex-1 border border-[#272A30] bg-[#111214] px-2 py-1 text-[12px] text-[#ECEEF2] placeholder-[#8B92A0]"
+            placeholder="RSS URL (https://...)"
+            className="flex-1 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-1 text-[12px] text-[#1F3A2B]"
           />
           <button
             type="button"
             onClick={() => void handleAddFeed()}
-            className="border border-[#272A30] bg-[#111214] px-2.5 py-1 text-[11px] hover:border-[#E5A93C]"
+            className="cursor-pointer rounded-full bg-[#F9E4B7] px-3 py-1 text-[11px] font-semibold"
           >
-            Add
+            + Feed
           </button>
         </div>
 
         {feeds.length > 0 && (
-          <div className="mb-2 flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1">
             {feeds.map((f) => (
               <span
                 key={f.id}
-                className="inline-flex items-center gap-1 border border-[#272A30] bg-[#111214] px-1.5 py-0.5 text-[11px] text-[#8B92A0]"
+                className="inline-flex items-center gap-1 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-2.5 py-0.5 text-[10px] font-medium text-[#5C6F63]"
               >
                 {f.title}
                 <button
                   type="button"
                   onClick={() => void handleRemoveFeed(f.id)}
-                  aria-label={`Remove ${f.title}`}
-                  className="hover:text-[#ECEEF2]"
+                  className="hover:text-[#1F3A2B]"
                 >
                   ×
                 </button>
@@ -240,34 +236,32 @@ export function NewsPanel() {
         )}
 
         {items.length === 0 ? (
-          <p className="text-[12px] text-[#8B92A0]">
-            Add an RSS feed URL or click Load defaults above to read headlines.
+          <p className="text-[12px] text-[#5C6F63]">
+            Add any RSS/Atom URL or click Load defaults to read headlines.
           </p>
         ) : (
-          <ul className="space-y-2">
-            {items.slice(0, 18).map((item) => (
-              <li
+          <div className="space-y-1.5">
+            {items.slice(0, 14).map((item) => (
+              <div
                 key={item.id}
-                className="border-b border-[#272A30]/60 pb-1.5 last:border-b-0"
+                className="rounded-2xl border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-2"
               >
                 {item.link && /^https?:\/\//i.test(item.link) ? (
                   <a
                     href={item.link}
                     target="_blank"
                     rel="noreferrer"
-                    className="block text-[12px] font-medium text-[#ECEEF2] hover:text-[#E5A93C]"
+                    className="block text-[12px] font-semibold text-[#1F3A2B] hover:text-[#E07A5F]"
                   >
                     {item.title}
                   </a>
                 ) : (
-                  <span className="block text-[12px] font-medium text-[#ECEEF2]">
-                    {item.title}
-                  </span>
+                  <span className="block text-[12px] font-semibold">{item.title}</span>
                 )}
-                <span className="text-[11px] text-[#8B92A0]">{item.feedTitle}</span>
-              </li>
+                <span className="text-[10px] text-[#5C6F63]">{item.feedTitle}</span>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
       </section>
     </div>

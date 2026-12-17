@@ -61,8 +61,30 @@ CREATE TABLE IF NOT EXISTS stock_watchlist (
     updated_at_unix INTEGER
 );
 
+-- 6. Key-value application settings store
 CREATE TABLE IF NOT EXISTS app_settings (
     key             TEXT PRIMARY KEY,
     value_json      TEXT NOT NULL,
     updated_at_unix INTEGER NOT NULL
 );
+
+-- 7. Saved music playlists
+CREATE TABLE IF NOT EXISTS music_playlists (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    name            TEXT NOT NULL UNIQUE,
+    created_at_unix INTEGER NOT NULL
+);
+
+-- 8. Tracks inside playlists
+CREATE TABLE IF NOT EXISTS music_playlist_tracks (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    playlist_id     INTEGER NOT NULL REFERENCES music_playlists(id) ON DELETE CASCADE,
+    track_id        TEXT NOT NULL,
+    kind            TEXT NOT NULL CHECK (kind IN ('youtube', 'local')),
+    title           TEXT NOT NULL,
+    artist          TEXT NOT NULL,
+    duration_secs   INTEGER,
+    source          TEXT NOT NULL,
+    added_at_unix   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_playlist_tracks_pid ON music_playlist_tracks (playlist_id, id);

@@ -33,6 +33,7 @@ export interface AppSettings {
   notesVaultDir: string | null;
   inboxNoteFilename: string;
   screenshotDir: string | null;
+  musicDownloadDir: string | null;
   toggleHotkey: string;
   clipHotkey: string;
   defaultAiModel: string;
@@ -167,6 +168,13 @@ export interface PlaybackState {
   durationSecs: number | null;
   volume: number;
   queue: TrackResult[];
+}
+
+export interface MusicPlaylist {
+  id: number;
+  name: string;
+  tracks: TrackResult[];
+  createdAtUnix: number;
 }
 
 export type FocusModeType = "blocklist" | "allowlist";

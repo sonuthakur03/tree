@@ -40,12 +40,7 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
     try {
       setErr(null);
       await invoke("focus_save_rule", {
-        rule: {
-          kind,
-          value: value.trim(),
-          mode: "blocklist",
-          enabled: true,
-        },
+        rule: { kind, value: value.trim(), mode: "blocklist", enabled: true },
       });
       setValue("");
       await loadRules();
@@ -66,9 +61,7 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
         onFocusChange(await invoke<FocusState>("focus_stop"));
       } else {
         const apps = rules.filter((r) => r.enabled && r.kind === "app").map((r) => r.value);
-        const domains = rules
-          .filter((r) => r.enabled && r.kind === "domain")
-          .map((r) => r.value);
+        const domains = rules.filter((r) => r.enabled && r.kind === "domain").map((r) => r.value);
         const next = await invoke<FocusState>("focus_start", {
           config: {
             mode: "blocklist",
@@ -85,9 +78,7 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
   }
 
   async function handleSaveSnapDir() {
-    await invoke("settings_update", {
-      patch: { screenshotDir: snapDir.trim() || null },
-    });
+    await invoke("settings_update", { patch: { screenshotDir: snapDir.trim() || null } });
     setSnapMsg("Screenshot folder updated");
   }
 
@@ -104,20 +95,19 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
   return (
     <div className="space-y-2.5">
       {err && (
-        <div role="alert" className="border border-[#E5A93C]/50 bg-[#191B1F] p-2 text-[12px]">
+        <div role="alert" className="rounded-2xl border border-[#E07A5F] bg-[#F3C4AE]/40 p-2 text-[12px]">
           {err}
         </div>
       )}
       {snapMsg && (
-        <div className="border border-[#272A30] bg-[#191B1F] px-2 py-1 text-[11px] text-[#E5A93C]">
+        <div className="rounded-full border border-[#3D7A5A]/40 bg-[#E6F0EA] px-3 py-1 text-[11px] font-medium">
           {snapMsg}
         </div>
       )}
 
-      {/* Focus Session Control */}
-      <section className="space-y-2 border border-[#272A30] bg-[#191B1F] p-2.5">
+      <section className="space-y-2 rounded-3xl border border-[#E2D9CB] bg-[#F9E4B7]/75 p-3">
         <div className="flex items-center justify-between">
-          <span className="text-[12px] font-medium text-[#ECEEF2]">
+          <span className="text-[13px] font-bold">
             Focus Mode: {focusState.active ? "ACTIVE" : "OFF"}
           </span>
           <input
@@ -127,32 +117,31 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
             value={durationMins}
             onChange={(e) => setDurationMins(e.target.value)}
             aria-label="Focus duration minutes"
-            className="tabular-nums w-16 border border-[#272A30] bg-[#111214] px-2 py-0.5 text-[12px]"
+            className="tabular-nums w-16 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-2.5 py-0.5 text-center text-[12px] font-semibold"
           />
         </div>
         <button
           type="button"
           onClick={() => void handleToggleFocus()}
-          className={`w-full border py-1.5 text-[12px] font-medium ${
+          className={`w-full cursor-pointer rounded-full py-2 text-[12px] font-semibold ${
             focusState.active
-              ? "border-[#E5A93C] bg-[#E5A93C] text-[#111214]"
-              : "border-[#E5A93C] bg-[#E5A93C]/15 text-[#ECEEF2]"
+              ? "bg-[#E07A5F] text-[#FBF7F0]"
+              : "bg-[#3D7A5A] text-[#FBF7F0]"
           }`}
         >
           {focusState.active ? "Stop Focus Mode" : "Start Focus Mode"}
         </button>
       </section>
 
-      {/* Block Rules */}
-      <section className="space-y-1.5 border border-[#272A30] bg-[#191B1F] p-2">
-        <div className="text-[11px] font-medium text-[#8B92A0]">
+      <section className="space-y-2 rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-3">
+        <div className="text-[11px] font-semibold text-[#5C6F63]">
           Blocked Apps & Chrome/Brave Domains
         </div>
-        <div className="flex gap-1">
+        <div className="flex gap-1.5">
           <select
             value={kind}
             onChange={(e) => setKind(e.target.value as FocusRuleKind)}
-            className="border border-[#272A30] bg-[#111214] px-1.5 py-1 text-[11px] text-[#ECEEF2]"
+            className="rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-2.5 py-1 text-[11px]"
           >
             <option value="domain">Domain</option>
             <option value="app">App .exe</option>
@@ -162,59 +151,50 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
             value={value}
             onChange={(e) => setValue(e.target.value)}
             placeholder={kind === "domain" ? "youtube.com" : "discord.exe"}
-            className="flex-1 border border-[#272A30] bg-[#111214] px-2 py-1 text-[12px] text-[#ECEEF2]"
+            className="flex-1 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-1 text-[12px]"
           />
           <button
             type="button"
             onClick={() => void handleAddRule()}
-            className="border border-[#272A30] bg-[#111214] px-2 py-1 text-[11px] hover:border-[#E5A93C]"
+            className="cursor-pointer rounded-full bg-[#F9E4B7] px-3 py-1 text-[11px] font-semibold"
           >
-            Add
+            + Add
           </button>
         </div>
 
-        {rules.length === 0 ? (
-          <p className="text-[11px] text-[#8B92A0]">
-            Add domains (for Chrome/Brave extension) or .exe app names to block.
-          </p>
-        ) : (
-          <ul className="space-y-1">
-            {rules.map((r) => (
-              <li
-                key={r.id}
-                className="flex items-center justify-between border-b border-[#272A30]/60 py-1 text-[12px] last:border-b-0"
+        <div className="flex flex-wrap gap-1.5">
+          {rules.map((r) => (
+            <span
+              key={r.id}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-1 text-[11px]"
+            >
+              <span className="text-[10px] font-semibold text-[#5C6F63]">{r.kind}</span>
+              <span>{r.value}</span>
+              <button
+                type="button"
+                onClick={() => void handleDeleteRule(r.id)}
+                className="cursor-pointer text-[#5C6F63] hover:text-[#1F3A2B]"
               >
-                <span className="truncate">
-                  <span className="mr-1.5 text-[10px] text-[#8B92A0]">[{r.kind}]</span>
-                  {r.value}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleDeleteRule(r.id)}
-                  className="text-[#8B92A0] hover:text-[#ECEEF2]"
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
       </section>
 
-      {/* Screenshot Capture */}
-      <section className="space-y-1.5 border border-[#272A30] bg-[#191B1F] p-2">
+      <section className="space-y-2 rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-3">
         <div className="flex gap-1.5">
           <input
             type="text"
             value={snapDir}
             onChange={(e) => setSnapDir(e.target.value)}
             placeholder="Default: Pictures/TreeSnaps"
-            className="flex-1 border border-[#272A30] bg-[#111214] px-2 py-1 text-[11px] text-[#ECEEF2]"
+            className="flex-1 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-1 text-[11px]"
           />
           <button
             type="button"
             onClick={() => void handleSaveSnapDir()}
-            className="border border-[#272A30] bg-[#111214] px-2 py-1 text-[11px]"
+            className="cursor-pointer rounded-full border border-[#E2D9CB] bg-[#F9E4B7] px-3 py-1 text-[11px] font-semibold"
           >
             Set Dir
           </button>
@@ -222,7 +202,7 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
         <button
           type="button"
           onClick={() => void handleScreenshot()}
-          className="w-full border border-[#272A30] bg-[#111214] py-1.5 text-[12px] hover:border-[#E5A93C]"
+          className="w-full cursor-pointer rounded-full border border-[#E2D9CB] bg-[#E6F0EA] py-1.5 text-[12px] font-semibold text-[#1F3A2B] hover:bg-[#F3C4AE]"
         >
           Capture Screenshot PNG
         </button>
