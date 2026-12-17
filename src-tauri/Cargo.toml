@@ -1,0 +1,30 @@
+[package]
+name = "tree-sidebar"
+version = "0.1.0"
+description = "Tree — Local-Only Windows Desktop Sidebar"
+authors = ["Sonu Thakur"]
+edition = "2021"
+
+[lib]
+name = "tree_sidebar_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
+tauri-plugin-global-shortcut = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+rusqlite = { version = "0.32", features = ["bundled"] }
+tokio = { version = "1", features = ["sync", "time", "net", "io-util", "macros"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
+quick-xml = "0.37"
+arboard = "3"
+rodio = { version = "0.20", default-features = false, features = ["symphonia-mp3", "symphonia-aac", "symphonia-flac", "symphonia-vorbis", "symphonia-wav"] }
+sysinfo = { version = "0.33", default-features = false, features = ["system"] }
+png = "0.17"
+windows = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_System_Threading"] }

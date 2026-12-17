@@ -1,0 +1,379 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use quick_xml::events::Event;
+use quick_xml::Reader;
+use serde::{Deserialize, Serialize};
+
+use crate::error::AppError;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RssFeed {
+    pub id: i64,
+    pub url: String,
+    pub title: String,
+    pub enabled: bool,
+    pub last_fetched_unix: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NewsItem {
+    pub id: String,
+    pub feed_url: String,
+    pub feed_title: String,
+    pub title: String,
+    pub link: String,
+    pub published_at_unix: Option<i64>,
+    pub summary: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedError {
+    pub feed_url: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewsFetchResult {
+    pub items: Vec<NewsItem>,
+    pub failed_feeds: Vec<FeedError>,
+    pub from_cache: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StockWatchItem {
+    pub id: i64,
+    pub symbol: String,
+    pub display_name: Option<String>,
+    pub last_price: Option<f64>,
+    pub last_change_pct: Option<f64>,
+    pub updated_at_unix: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StockQuote {
+    pub symbol: String,
+    pub name: String,
+    pub price: f64,
+    pub change_abs: f64,
+    pub change_pct: f64,
+    pub currency: String,
+    pub updated_at_unix: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StocksFetchResult {
+    pub quotes: Vec<StockQuote>,
+    pub failed_symbols: Vec<String>,
+    pub from_cache: bool,
+}
+
+pub fn validate_http_url(url: &str) -> Result<String, AppError> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err(AppError::Validation(
+            "Feed URL must start with http:// or https://".to_string(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+pub fn validate_stock_symbol(symbol: &str) -> Result<String, AppError> {
+    let clean = symbol.trim().to_uppercase();
+    if clean.is_empty()
+        || clean.len() > 16
+        || !clean
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '^'))
+    {
+        return Err(AppError::Validation(format!(
+            "Invalid stock symbol: {symbol}"
+        )));
+    }
+    Ok(clean)
+}
+
+/// Parses RSS 2.0 (`<item>`) or Atom (`<entry>`) XML offline without network access.
+pub fn parse_rss_or_atom(xml: &str, feed_url: &str, fallback_title: &str) -> Vec<NewsItem> {
+    let mut reader = Reader::from_str(xml);
+    reader.config_mut().trim_text(true);
+
+    let mut items = Vec::new();
+    let mut feed_title = fallback_title.to_string();
+    let mut in_item = false;
+    let mut current_tag = String::new();
+    let mut title = String::new();
+    let mut link = String::new();
+    let mut summary = String::new();
+    let mut idx = 0usize;
+
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e)) => {
+                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                if name == "item" || name == "entry" {
+                    in_item = true;
+                    title.clear();
+                    link.clear();
+                    summary.clear();
+                } else {
+                    if in_item && name == "link" {
+                        for attr in e.attributes().flatten() {
+                            if attr.key.as_ref() == b"href" {
+                                if let Ok(val) = attr.unescape_value() {
+                                    link = val.to_string();
+                                }
+                            }
+                        }
+                    }
+                    current_tag = name;
+                }
+            }
+            Ok(Event::Empty(e)) => {
+                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                if in_item && name == "link" {
+                    for attr in e.attributes().flatten() {
+                        if attr.key.as_ref() == b"href" {
+                            if let Ok(val) = attr.unescape_value() {
+                                link = val.to_string();
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(Event::Text(e)) => {
+                if let Ok(txt) = e.unescape() {
+                    let t = txt.trim();
+                    if !t.is_empty() {
+                        if !in_item && current_tag == "title" && feed_title == fallback_title {
+                            feed_title = t.to_string();
+                        } else if in_item {
+                            match current_tag.as_str() {
+                                "title" => title.push_str(t),
+                                "link" if link.is_empty() => link.push_str(t),
+                                "description" | "summary" | "content" if summary.is_empty() => {
+                                    summary = t.chars().take(180).collect();
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(Event::End(e)) => {
+                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                if (name == "item" || name == "entry") && in_item {
+                    if !title.is_empty() {
+                        idx += 1;
+                        let safe_link = validate_http_url(&link).unwrap_or_default();
+                        items.push(NewsItem {
+                            id: format!("{feed_url}#{idx}"),
+                            feed_url: feed_url.to_string(),
+                            feed_title: feed_title.clone(),
+                            title: title.clone(),
+                            link: safe_link,
+                            published_at_unix: None,
+                            summary: if summary.is_empty() {
+                                None
+                            } else {
+                                Some(summary.clone())
+                            },
+                        });
+                    }
+                    in_item = false;
+                }
+                current_tag.clear();
+            }
+            Ok(Event::Eof) => break,
+            Err(_) => break,
+            _ => {}
+        }
+        if items.len() >= 15 {
+            break;
+        }
+    }
+    items
+}
+
+/// Parses Yahoo Finance v8 chart JSON offline without network access.
+pub fn parse_yahoo_chart_quote(
+    json_str: &str,
+    requested_symbol: &str,
+) -> Result<StockQuote, AppError> {
+    let val: serde_json::Value =
+        serde_json::from_str(json_str).map_err(|e| AppError::Network(e.to_string()))?;
+
+    let meta = val
+        .get("chart")
+        .and_then(|c| c.get("result"))
+        .and_then(|r| r.get(0))
+        .and_then(|r0| r0.get("meta"))
+        .ok_or_else(|| AppError::Network(format!("Missing quote meta for {requested_symbol}")))?;
+
+    let price = meta
+        .get("regularMarketPrice")
+        .and_then(|v| v.as_f64())
+        .ok_or_else(|| AppError::Network(format!("Missing price for {requested_symbol}")))?;
+
+    let prev_close = meta
+        .get("chartPreviousClose")
+        .or_else(|| meta.get("previousClose"))
+        .and_then(|v| v.as_f64())
+        .unwrap_or(price);
+
+    let change_abs = price - prev_close;
+    let change_pct = if prev_close.abs() > f64::EPSILON {
+        (change_abs / prev_close) * 100.0
+    } else {
+        0.0
+    };
+
+    let symbol = meta
+        .get("symbol")
+        .and_then(|v| v.as_str())
+        .unwrap_or(requested_symbol)
+        .to_string();
+
+    let name = meta
+        .get("shortName")
+        .or_else(|| meta.get("longName"))
+        .and_then(|v| v.as_str())
+        .unwrap_or(&symbol)
+        .to_string();
+
+    let currency = meta
+        .get("currency")
+        .and_then(|v| v.as_str())
+        .unwrap_or("USD")
+        .to_string();
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| AppError::Internal(e.to_string()))?
+        .as_secs() as i64;
+
+    Ok(StockQuote {
+        symbol,
+        name,
+        price,
+        change_abs,
+        change_pct,
+        currency,
+        updated_at_unix: now,
+    })
+}
+
+pub async fn fetch_live_rss(
+    client: &reqwest::Client,
+    url: &str,
+    fallback_title: &str,
+) -> Result<Vec<NewsItem>, AppError> {
+    let resp = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| AppError::Network(e.to_string()))?;
+    if !resp.status().is_success() {
+        return Err(AppError::Network(format!("HTTP {}", resp.status())));
+    }
+    let body = resp
+        .text()
+        .await
+        .map_err(|e| AppError::Network(e.to_string()))?;
+    Ok(parse_rss_or_atom(&body, url, fallback_title))
+}
+
+pub async fn fetch_live_quote(
+    client: &reqwest::Client,
+    symbol: &str,
+) -> Result<StockQuote, AppError> {
+    let url =
+        format!("https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1d&interval=1d");
+    let resp = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| AppError::Network(e.to_string()))?;
+    if !resp.status().is_success() {
+        return Err(AppError::Network(format!("HTTP {}", resp.status())));
+    }
+    let body = resp
+        .text()
+        .await
+        .map_err(|e| AppError::Network(e.to_string()))?;
+    parse_yahoo_chart_quote(&body, symbol)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_rss_and_atom_feeds_offline() {
+        let rss = r#"
+        <rss version="2.0">
+          <channel>
+            <title>World News</title>
+            <item>
+              <title>Rust 1.100 Released</title>
+              <link>https://example.com/rust</link>
+              <description>Compiler speedups.</description>
+            </item>
+          </channel>
+        </rss>"#;
+        let items = parse_rss_or_atom(rss, "https://example.com/rss", "Fallback");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].feed_title, "World News");
+        assert_eq!(items[0].title, "Rust 1.100 Released");
+        assert_eq!(items[0].link, "https://example.com/rust");
+
+        let atom = r#"
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <title>Tech Atom</title>
+          <entry>
+            <title>Tauri v2 Sidebar</title>
+            <link href="https://example.com/tauri"/>
+            <summary>Low RAM desktop apps.</summary>
+          </entry>
+        </feed>"#;
+        let atom_items = parse_rss_or_atom(atom, "https://example.com/atom", "Fallback");
+        assert_eq!(atom_items.len(), 1);
+        assert_eq!(atom_items[0].link, "https://example.com/tauri");
+    }
+
+    #[test]
+    fn parses_yahoo_chart_quote_offline() {
+        let sample = r#"{
+          "chart": {
+            "result": [{
+              "meta": {
+                "symbol": "NVDA",
+                "shortName": "NVIDIA Corp",
+                "currency": "USD",
+                "regularMarketPrice": 140.0,
+                "chartPreviousClose": 135.0
+              }
+            }]
+          }
+        }"#;
+        let q = parse_yahoo_chart_quote(sample, "NVDA").expect("valid quote");
+        assert_eq!(q.symbol, "NVDA");
+        assert_eq!(q.name, "NVIDIA Corp");
+        assert!((q.price - 140.0).abs() < 1e-6);
+        assert!((q.change_abs - 5.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn validates_feed_urls_and_stock_symbols() {
+        assert!(validate_http_url("https://news.ycombinator.com/rss").is_ok());
+        assert!(validate_http_url("file:///etc/passwd").is_err());
+        assert_eq!(validate_stock_symbol(" nvda ").unwrap(), "NVDA");
+        assert!(validate_stock_symbol("BAD SYMBOL!").is_err());
+    }
+}
