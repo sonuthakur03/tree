@@ -24,6 +24,7 @@ export function NewsPanel() {
   const [feedInput, setFeedInput] = useState("");
   const [watchlist, setWatchlist] = useState<StockWatchItem[]>([]);
   const [quotes, setQuotes] = useState<StockQuote[]>([]);
+  const [failedSymbols, setFailedSymbols] = useState<string[]>([]);
   const [stockInput, setStockInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -46,6 +47,7 @@ export function NewsPanel() {
       setItems(newsRes.items);
       setNewsCached(newsRes.fromCache);
       setQuotes(stockRes.quotes);
+      setFailedSymbols(stockRes.failedSymbols ?? []);
     } catch (e) {
       setErr(typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e));
     } finally {
@@ -107,9 +109,10 @@ export function NewsPanel() {
 
   async function loadStarterPack() {
     setErr(null);
-    await invoke("stocks_add_symbol", { symbol: "NVDA" }).catch(() => {});
-    await invoke("stocks_add_symbol", { symbol: "AAPL" }).catch(() => {});
+    await invoke("stocks_add_symbol", { symbol: "NPR=X" }).catch(() => {});
+    await invoke("stocks_add_symbol", { symbol: "GC=F" }).catch(() => {});
     await invoke("stocks_add_symbol", { symbol: "BTC-USD" }).catch(() => {});
+    await invoke("stocks_add_symbol", { symbol: "NVDA" }).catch(() => {});
     for (const f of NEPAL_FEEDS.slice(0, 3)) {
       await invoke("news_add_feed", { url: f.url, title: f.title }).catch(() => {});
     }
@@ -149,7 +152,7 @@ export function NewsPanel() {
             value={stockInput}
             onChange={(e) => setStockInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void handleAddStock()}
-            placeholder="Symbol (NVDA, BTC-USD)"
+            placeholder="Symbol (NPR=X, GC=F, NVDA, BTC-USD)"
             className="h-9 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
           />
           <button
@@ -182,6 +185,7 @@ export function NewsPanel() {
               return (
                 <div
                   key={w.symbol}
+                  title={q?.name ?? w.symbol}
                   className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-card-alt)] p-2.5"
                 >
                   <div className="flex items-center justify-between text-[11px] font-bold text-[var(--text-main)]">
@@ -197,6 +201,11 @@ export function NewsPanel() {
                   </div>
                   <div className="tabular-nums mt-0.5 text-[12px] font-semibold text-[var(--text-main)]">
                     {price !== null && price !== undefined ? price.toFixed(2) : "--"}
+                    {q?.currency ? (
+                      <span className="ml-1 text-[9px] font-bold text-[var(--text-muted)]">
+                        {q.currency}
+                      </span>
+                    ) : null}
                   </div>
                   <div
                     className={`tabular-nums text-[10px] font-bold ${
@@ -214,6 +223,11 @@ export function NewsPanel() {
                 </div>
               );
             })}
+          </div>
+        )}
+        {failedSymbols.length > 0 && (
+          <div className="text-[10px] font-medium text-[#E07A5F]">
+            Could not refresh: {failedSymbols.join(", ")}
           </div>
         )}
       </section>
@@ -291,7 +305,7 @@ export function NewsPanel() {
           </p>
         ) : (
           <div className="space-y-2">
-            {items.slice(0, 14).map((item) => (
+            {items.slice(0, 24).map((item) => (
               <div
                 key={item.id}
                 className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 py-2.5"
@@ -310,9 +324,12 @@ export function NewsPanel() {
                     {item.title}
                   </span>
                 )}
-                <span className="text-[10px] font-medium text-[var(--text-muted)]">
-                  {item.feedTitle}
-                </span>
+                {item.summary && (
+                  <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--text-muted)]">
+                    {item.summary}
+                  </p>
+                )}
+                <span className="text-[10px] font-bold text-[#3D7A5A]">{item.feedTitle}</span>
               </div>
             ))}
           </div>

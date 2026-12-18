@@ -90,13 +90,59 @@ pub fn validate_stock_symbol(symbol: &str) -> Result<String, AppError> {
         || clean.len() > 16
         || !clean
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '^'))
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '^' | '='))
     {
         return Err(AppError::Validation(format!(
             "Invalid stock symbol: {symbol}"
         )));
     }
     Ok(clean)
+}
+
+fn strip_html_tags(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut in_tag = false;
+    for ch in input.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+struct RssDraft {
+    title: String,
+    link: String,
+    summary: String,
+}
+
+fn handle_rss_text(
+    raw: &str,
+    in_item: bool,
+    current_tag: &str,
+    fallback_title: &str,
+    feed_title: &mut String,
+    draft: &mut RssDraft,
+) {
+    let t = raw.trim();
+    if t.is_empty() {
+        return;
+    }
+    if !in_item && current_tag == "title" && feed_title == fallback_title {
+        *feed_title = t.to_string();
+    } else if in_item {
+        match current_tag {
+            "title" => draft.title.push_str(t),
+            "link" if draft.link.is_empty() => draft.link.push_str(t),
+            "description" | "summary" | "content" if draft.summary.is_empty() => {
+                draft.summary = strip_html_tags(t).chars().take(180).collect();
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Parses RSS 2.0 (`<item>`) or Atom (`<entry>`) XML offline without network access.
@@ -108,9 +154,11 @@ pub fn parse_rss_or_atom(xml: &str, feed_url: &str, fallback_title: &str) -> Vec
     let mut feed_title = fallback_title.to_string();
     let mut in_item = false;
     let mut current_tag = String::new();
-    let mut title = String::new();
-    let mut link = String::new();
-    let mut summary = String::new();
+    let mut draft = RssDraft {
+        title: String::new(),
+        link: String::new(),
+        summary: String::new(),
+    };
     let mut idx = 0usize;
 
     loop {
@@ -119,15 +167,15 @@ pub fn parse_rss_or_atom(xml: &str, feed_url: &str, fallback_title: &str) -> Vec
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
                 if name == "item" || name == "entry" {
                     in_item = true;
-                    title.clear();
-                    link.clear();
-                    summary.clear();
+                    draft.title.clear();
+                    draft.link.clear();
+                    draft.summary.clear();
                 } else {
                     if in_item && name == "link" {
                         for attr in e.attributes().flatten() {
                             if attr.key.as_ref() == b"href" {
                                 if let Ok(val) = attr.unescape_value() {
-                                    link = val.to_string();
+                                    draft.link = val.to_string();
                                 }
                             }
                         }
@@ -141,7 +189,7 @@ pub fn parse_rss_or_atom(xml: &str, feed_url: &str, fallback_title: &str) -> Vec
                     for attr in e.attributes().flatten() {
                         if attr.key.as_ref() == b"href" {
                             if let Ok(val) = attr.unescape_value() {
-                                link = val.to_string();
+                                draft.link = val.to_string();
                             }
                         }
                     }
@@ -149,40 +197,44 @@ pub fn parse_rss_or_atom(xml: &str, feed_url: &str, fallback_title: &str) -> Vec
             }
             Ok(Event::Text(e)) => {
                 if let Ok(txt) = e.unescape() {
-                    let t = txt.trim();
-                    if !t.is_empty() {
-                        if !in_item && current_tag == "title" && feed_title == fallback_title {
-                            feed_title = t.to_string();
-                        } else if in_item {
-                            match current_tag.as_str() {
-                                "title" => title.push_str(t),
-                                "link" if link.is_empty() => link.push_str(t),
-                                "description" | "summary" | "content" if summary.is_empty() => {
-                                    summary = t.chars().take(180).collect();
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
+                    handle_rss_text(
+                        &txt,
+                        in_item,
+                        &current_tag,
+                        fallback_title,
+                        &mut feed_title,
+                        &mut draft,
+                    );
                 }
+            }
+            Ok(Event::CData(e)) => {
+                let txt = String::from_utf8_lossy(e.as_ref());
+                handle_rss_text(
+                    &txt,
+                    in_item,
+                    &current_tag,
+                    fallback_title,
+                    &mut feed_title,
+                    &mut draft,
+                );
             }
             Ok(Event::End(e)) => {
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
                 if (name == "item" || name == "entry") && in_item {
-                    if !title.is_empty() {
+                    if !draft.title.is_empty() {
                         idx += 1;
-                        let safe_link = validate_http_url(&link).unwrap_or_default();
+                        let safe_link = validate_http_url(&draft.link).unwrap_or_default();
                         items.push(NewsItem {
                             id: format!("{feed_url}#{idx}"),
                             feed_url: feed_url.to_string(),
                             feed_title: feed_title.clone(),
-                            title: title.clone(),
+                            title: draft.title.clone(),
                             link: safe_link,
                             published_at_unix: None,
-                            summary: if summary.is_empty() {
+                            summary: if draft.summary.is_empty() {
                                 None
                             } else {
-                                Some(summary.clone())
+                                Some(draft.summary.clone())
                             },
                         });
                     }
@@ -269,6 +321,8 @@ pub fn parse_yahoo_chart_quote(
     })
 }
 
+const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
+
 pub async fn fetch_live_rss(
     client: &reqwest::Client,
     url: &str,
@@ -276,6 +330,7 @@ pub async fn fetch_live_rss(
 ) -> Result<Vec<NewsItem>, AppError> {
     let resp = client
         .get(url)
+        .header("User-Agent", BROWSER_UA)
         .send()
         .await
         .map_err(|e| AppError::Network(e.to_string()))?;
@@ -297,6 +352,7 @@ pub async fn fetch_live_quote(
         format!("https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1d&interval=1d");
     let resp = client
         .get(&url)
+        .header("User-Agent", BROWSER_UA)
         .send()
         .await
         .map_err(|e| AppError::Network(e.to_string()))?;
@@ -374,6 +430,31 @@ mod tests {
         assert!(validate_http_url("https://news.ycombinator.com/rss").is_ok());
         assert!(validate_http_url("file:///etc/passwd").is_err());
         assert_eq!(validate_stock_symbol(" nvda ").unwrap(), "NVDA");
+        assert_eq!(validate_stock_symbol("npr=x").unwrap(), "NPR=X");
+        assert_eq!(validate_stock_symbol("gc=f").unwrap(), "GC=F");
         assert!(validate_stock_symbol("BAD SYMBOL!").is_err());
+    }
+
+    #[test]
+    fn parses_cdata_nepal_rss_offline() {
+        let rss = r#"
+        <rss version="2.0">
+          <channel>
+            <title><![CDATA[Onlinekhabar English]]></title>
+            <item>
+              <title><![CDATA[Nepal Budget Update]]></title>
+              <link>https://english.onlinekhabar.com/budget</link>
+              <description><![CDATA[<p>Key highlights from <strong>Kathmandu</strong>.</p>]]></description>
+            </item>
+          </channel>
+        </rss>"#;
+        let items = parse_rss_or_atom(rss, "https://english.onlinekhabar.com/feed", "Fallback");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].feed_title, "Onlinekhabar English");
+        assert_eq!(items[0].title, "Nepal Budget Update");
+        assert_eq!(
+            items[0].summary.as_deref(),
+            Some("Key highlights from Kathmandu.")
+        );
     }
 }
