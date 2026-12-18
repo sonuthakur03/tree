@@ -25,10 +25,27 @@ const PROTECTED_PROCESSES: &[&str] = &[
     "explorer.exe",
     "winlogon.exe",
     "fontdrvhost.exe",
+    "sihost.exe",
+    "taskhostw.exe",
+    "runtimebroker.exe",
+    "ctfmon.exe",
+    "conhost.exe",
+    "dllhost.exe",
+    "searchhost.exe",
+    "shellexperiencehost.exe",
+    "startmenuexperiencehost.exe",
+    "audiodg.exe",
+    "smartscreen.exe",
+    "taskmgr.exe",
+    "spoolsv.exe",
+    "securityhealthsystray.exe",
     "tree-sidebar.exe",
     "msedgewebview2.exe",
     "ollama.exe",
     "ollama app.exe",
+    "yt-dlp.exe",
+    "ffmpeg.exe",
+    "deno.exe",
 ];
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -268,7 +285,13 @@ impl FocusController {
 
 pub fn is_protected_process(name: &str) -> bool {
     let lower = name.trim().to_lowercase();
-    PROTECTED_PROCESSES.iter().any(|&p| p == lower)
+    if lower.is_empty() {
+        return false;
+    }
+    let stem = lower.trim_end_matches(".exe");
+    PROTECTED_PROCESSES
+        .iter()
+        .any(|&p| p == lower || p.trim_end_matches(".exe") == stem)
 }
 
 pub fn should_block_process(proc_name: &str, mode: FocusModeType, rules: &[String]) -> bool {
@@ -462,5 +485,19 @@ mod tests {
             })
             .expect_err("must reject protected process");
         assert!(matches!(err, AppError::ProtectedProcess(_)));
+    }
+
+    #[test]
+    fn protects_processes_even_without_exe_suffix_and_media_helpers() {
+        assert!(is_protected_process("explorer"));
+        assert!(is_protected_process("TREE-SIDEBAR"));
+        assert!(is_protected_process("ffmpeg.exe"));
+        assert!(is_protected_process("yt-dlp"));
+        assert!(is_protected_process("audiodg.exe"));
+        assert!(!should_block_process(
+            "ffmpeg.exe",
+            FocusModeType::Blocklist,
+            &["ffmpeg".into()]
+        ));
     }
 }

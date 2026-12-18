@@ -26,8 +26,8 @@ use crate::feeds::{
     NewsFetchResult, RssFeed, StockWatchItem, StocksFetchResult,
 };
 use crate::focus::{
-    capture_screen_png, FocusConfig, FocusController, FocusRule, FocusRuleInput, FocusState,
-    ScreenRegion, ScreenshotResult,
+    capture_screen_png, is_protected_process, FocusConfig, FocusController, FocusRule,
+    FocusRuleInput, FocusRuleKind, FocusState, ScreenRegion, ScreenshotResult,
 };
 use crate::music::{
     download_track_permanently, list_downloaded_tracks, MusicController, PlaybackState, TrackKind,
@@ -614,6 +614,9 @@ fn focus_list_rules(db: State<'_, DbState>) -> Result<Vec<FocusRule>, AppError> 
 
 #[tauri::command]
 fn focus_save_rule(db: State<'_, DbState>, rule: FocusRuleInput) -> Result<FocusRule, AppError> {
+    if rule.kind == FocusRuleKind::App && is_protected_process(&rule.value) {
+        return Err(AppError::ProtectedProcess(rule.value));
+    }
     db.save_focus_rule(&rule)
 }
 
