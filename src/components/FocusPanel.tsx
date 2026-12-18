@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AppSettings,
+  FocusModeType,
   FocusRule,
   FocusRuleKind,
   FocusState,
@@ -15,9 +16,11 @@ interface Props {
 
 export function FocusPanel({ focusState, onFocusChange }: Props) {
   const [rules, setRules] = useState<FocusRule[]>([]);
+  const [mode, setMode] = useState<FocusModeType>(focusState.mode ?? "blocklist");
   const [kind, setKind] = useState<FocusRuleKind>("domain");
   const [value, setValue] = useState("");
   const [durationMins, setDurationMins] = useState("25");
+  const [syncTimer, setSyncTimer] = useState(true);
   const [snapDir, setSnapDir] = useState("");
   const [snapMsg, setSnapMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -35,12 +38,19 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
     void loadRules();
   }, []);
 
+  useEffect(() => {
+    if (focusState.active) {
+      setMode(focusState.mode);
+    }
+  }, [focusState.active, focusState.mode]);
+
   async function handleAddRule() {
     if (!value.trim()) return;
     try {
       setErr(null);
+      const ruleMode: FocusModeType = kind === "app" ? "blocklist" : mode;
       await invoke("focus_save_rule", {
-        rule: { kind, value: value.trim(), mode: "blocklist", enabled: true },
+        rule: { kind, value: value.trim(), mode: ruleMode, enabled: true },
       });
       setValue("");
       await loadRules();
@@ -60,17 +70,29 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
       if (focusState.active) {
         onFocusChange(await invoke<FocusState>("focus_stop"));
       } else {
+        const mins = Math.max(1, Number(durationMins) || 25);
         const apps = rules.filter((r) => r.enabled && r.kind === "app").map((r) => r.value);
-        const domains = rules.filter((r) => r.enabled && r.kind === "domain").map((r) => r.value);
+        const domains = rules
+          .filter((r) => r.enabled && r.kind === "domain" && r.mode === mode)
+          .map((r) => r.value);
+        if (mode === "allowlist" && domains.length === 0) {
+          setErr("Add at least 1 allowed website domain first (e.g. github.com) before starting Allowlist mode.");
+          return;
+        }
         const next = await invoke<FocusState>("focus_start", {
           config: {
-            mode: "blocklist",
-            durationMins: Math.max(1, Number(durationMins) || 25),
+            mode,
+            durationMins: mins,
             apps,
             domains,
           },
         });
         onFocusChange(next);
+        if (syncTimer) {
+          await invoke("timer_start", {
+            req: { mode: "custom", durationSecs: mins * 60, label: "Focus Session" },
+          }).catch(() => {});
+        }
       }
     } catch (e) {
       setErr(typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e));
@@ -91,6 +113,8 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
       setErr(typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e));
     }
   }
+
+  const visibleRules = rules.filter((r) => r.kind === "app" || r.mode === mode);
 
   return (
     <div className="space-y-3">
@@ -123,6 +147,53 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
             className="tabular-nums h-9 w-20 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3 text-center text-[12px] font-bold text-[var(--text-main)] focus:border-[#3D7A5A] focus:outline-none"
           />
         </div>
+
+        {/* Blocklist vs Allowlist Mode Selector */}
+        <div
+          role="radiogroup"
+          aria-label="URL rule mode"
+          className="grid grid-cols-2 gap-1.5 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] p-1"
+        >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={mode === "blocklist"}
+            disabled={focusState.active}
+            onClick={() => setMode("blocklist")}
+            className={`h-8 cursor-pointer rounded-full text-[11px] font-bold transition-colors disabled:opacity-60 ${
+              mode === "blocklist"
+                ? "bg-[#E07A5F] text-[#FBF7F0]"
+                : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
+            }`}
+          >
+            Restrict (Blocklist)
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={mode === "allowlist"}
+            disabled={focusState.active}
+            onClick={() => setMode("allowlist")}
+            className={`h-8 cursor-pointer rounded-full text-[11px] font-bold transition-colors disabled:opacity-60 ${
+              mode === "allowlist"
+                ? "bg-[#3D7A5A] text-[#FBF7F0]"
+                : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
+            }`}
+          >
+            Allow Only (Study)
+          </button>
+        </div>
+
+        <label className="flex cursor-pointer items-center gap-2 px-1 text-[11px] font-medium text-[var(--text-muted)]">
+          <input
+            type="checkbox"
+            checked={syncTimer}
+            onChange={(e) => setSyncTimer(e.target.checked)}
+            className="accent-[#3D7A5A]"
+          />
+          <span>Also start {Math.max(1, Number(durationMins) || 25)}m Focus Timer</span>
+        </label>
+
         <button
           type="button"
           onClick={() => void handleToggleFocus()}
@@ -138,7 +209,9 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
 
       <section className="space-y-2.5 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-card)] p-3.5">
         <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
-          Blocked Apps & Chrome/Brave Domains
+          {mode === "allowlist"
+            ? "Allowed Websites & Blocked Apps (.exe)"
+            : "Blocked Apps (.exe) & Websites"}
         </div>
         <div className="flex gap-2">
           <select
@@ -146,15 +219,21 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
             onChange={(e) => setKind(e.target.value as FocusRuleKind)}
             className="h-9 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3 text-[12px] font-medium text-[var(--text-main)] focus:border-[#3D7A5A] focus:outline-none"
           >
-            <option value="domain">Domain</option>
-            <option value="app">App .exe</option>
+            <option value="domain">{mode === "allowlist" ? "Allow URL" : "Block URL"}</option>
+            <option value="app">Block .exe</option>
           </select>
           <input
             type="text"
             value={value}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void handleAddRule()}
-            placeholder={kind === "domain" ? "youtube.com" : "discord.exe"}
+            placeholder={
+              kind === "domain"
+                ? mode === "allowlist"
+                  ? "github.com"
+                  : "youtube.com"
+                : "discord.exe"
+            }
             className="h-9 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
           />
           <button
@@ -167,23 +246,33 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {rules.map((r) => (
-            <span
-              key={r.id}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] pl-3 pr-1 text-[11px] text-[var(--text-main)]"
-            >
-              <span className="text-[10px] font-bold text-[var(--text-muted)]">{r.kind}</span>
-              <span className="font-medium">{r.value}</span>
-              <button
-                type="button"
-                onClick={() => void handleDeleteRule(r.id)}
-                aria-label={`Delete rule ${r.value}`}
-                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-sm text-[var(--text-muted)] hover:bg-[#E07A5F]/20 hover:text-[#E07A5F]"
-              >
-                ×
-              </button>
+          {visibleRules.length === 0 ? (
+            <span className="text-[11px] text-[var(--text-muted)]">
+              {mode === "allowlist"
+                ? "No allowed domains yet. Add study sites like github.com or docs.google.com."
+                : "No blocked rules yet."}
             </span>
-          ))}
+          ) : (
+            visibleRules.map((r) => (
+              <span
+                key={r.id}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] pl-3 pr-1 text-[11px] text-[var(--text-main)]"
+              >
+                <span className="text-[10px] font-bold text-[var(--text-muted)]">
+                  {r.kind === "app" ? "block .exe" : r.mode === "allowlist" ? "allow" : "block"}
+                </span>
+                <span className="font-medium">{r.value}</span>
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteRule(r.id)}
+                  aria-label={`Delete rule ${r.value}`}
+                  className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-sm text-[var(--text-muted)] hover:bg-[#E07A5F]/20 hover:text-[#E07A5F]"
+                >
+                  ×
+                </button>
+              </span>
+            ))
+          )}
         </div>
       </section>
 

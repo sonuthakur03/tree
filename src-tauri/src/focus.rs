@@ -211,7 +211,9 @@ impl FocusController {
                 sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
                 for proc_info in sys.processes().values() {
                     let proc_name = proc_info.name().to_string_lossy().to_lowercase();
-                    if should_block_process(&proc_name, snapshot.mode, &snapshot.apps) {
+                    // Process enforcement always treats `snapshot.apps` as blocked distractions so
+                    // URL Allowlist mode never terminates browsers or Windows host processes.
+                    if should_block_process(&proc_name, FocusModeType::Blocklist, &snapshot.apps) {
                         let _ = proc_info.kill();
                     }
                 }
