@@ -19,37 +19,37 @@ const BUBBLES: { id: TabId; label: string; lightBg: string; darkBg: string }[] =
     id: "home",
     label: "Home",
     lightBg: "bg-gradient-to-b from-[#EDF7F1] to-[#CFEAD9]",
-    darkBg: "dark:from-[#1F3A2F] dark:to-[#162921]",
+    darkBg: "bg-gradient-to-b from-[#1F3A2F] to-[#162921]",
   },
   {
     id: "timer",
     label: "Timer",
     lightBg: "bg-gradient-to-b from-[#FFF1E8] to-[#FBD5BE]",
-    darkBg: "dark:from-[#432B24] dark:to-[#2F1E19]",
+    darkBg: "bg-gradient-to-b from-[#432B24] to-[#2F1E19]",
   },
   {
     id: "music",
     label: "Music",
     lightBg: "bg-gradient-to-b from-[#E7FAF0] to-[#BCEFD4]",
-    darkBg: "dark:from-[#1C3C2D] dark:to-[#142A20]",
+    darkBg: "bg-gradient-to-b from-[#1C3C2D] to-[#142A20]",
   },
   {
     id: "notes",
     label: "Notes",
     lightBg: "bg-gradient-to-b from-[#F4EEFF] to-[#DECFFD]",
-    darkBg: "dark:from-[#2F2747] dark:to-[#221C34]",
+    darkBg: "bg-gradient-to-b from-[#2F2747] to-[#221C34]",
   },
   {
     id: "news",
     label: "News",
     lightBg: "bg-gradient-to-b from-[#FFF9E6] to-[#FCE59E]",
-    darkBg: "dark:from-[#3C331A] dark:to-[#2B2412]",
+    darkBg: "bg-gradient-to-b from-[#3C331A] to-[#2B2412]",
   },
   {
     id: "ai",
     label: "AI",
     lightBg: "bg-gradient-to-b from-[#EAF6FF] to-[#C5E5FC]",
-    darkBg: "dark:from-[#1B3549] dark:to-[#132534]",
+    darkBg: "bg-gradient-to-b from-[#1B3549] to-[#132534]",
   },
 ];
 
@@ -295,7 +295,7 @@ export function App() {
 
         {/* Soft geometric drifting shapes */}
         <svg
-          className="shape-drift-3 absolute top-14 right-6 h-20 w-20 text-[var(--accent-primary)] opacity-15"
+          className="shape-drift-3 absolute top-44 right-6 h-20 w-20 text-[var(--accent-primary)] opacity-15"
           viewBox="0 0 80 80"
           fill="none"
         >
@@ -375,10 +375,11 @@ export function App() {
       <nav
         aria-label="Tree modules"
         role="tablist"
-        className="relative z-10 flex shrink-0 items-center justify-between px-4 pb-3"
+        className="relative z-10 flex shrink-0 items-center justify-between gap-1.5 px-4 pb-3 pt-0.5"
       >
         {BUBBLES.map((b, i) => {
           const selected = b.id === activeTab;
+          const bgClass = theme === "dark" ? b.darkBg : b.lightBg;
           return (
             <button
               key={b.id}
@@ -387,14 +388,14 @@ export function App() {
               aria-selected={selected}
               title={`${b.label} (Ctrl+${i + 1})`}
               onClick={() => setActiveTab(b.id)}
-              className={`flex h-14 w-14 cursor-pointer flex-col items-center justify-center rounded-full shadow-xs transition-transform ${b.lightBg} ${b.darkBg} ${
+              className={`flex h-14 w-14 shrink-0 cursor-pointer flex-col items-center justify-center rounded-full border border-[var(--border-warm)] text-[var(--text-main)] shadow-xs transition-transform ${bgClass} ${
                 selected
                   ? "scale-105 ring-2 ring-[var(--text-main)] shadow-sm"
-                  : "opacity-95 hover:scale-105"
+                  : "hover:scale-105"
               }`}
             >
               <BubbleIcon id={b.id} />
-              <span className="mt-0.5 text-[10px] font-bold">{b.label}</span>
+              <span className="mt-0.5 text-[10px] font-bold tracking-tight">{b.label}</span>
             </button>
           );
         })}
