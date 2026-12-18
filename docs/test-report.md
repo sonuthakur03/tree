@@ -1,5 +1,5 @@
 # Test Report (`docs/test-report.md`)
-**Owner:** `tara` (QA Engineer) | **Status:** Phases 0–6 + Sprint 3 Automated Build, Lint & Unit Tests PASS (`20/20` in `task-567`); Live GUI/Desktop/Browser Checks Pending Manual Verification
+**Owner:** `tara` (QA Engineer) | **Status:** Phases 0–6 + Sprint 6 Automated Build, Lint & Unit Tests PASS (`21/21` in `task-735`); Live GUI/Desktop/Browser Checks Pending Manual Verification & Executable Rebuild Pending App Exit
 
 ## Test Execution Matrix
 | ID | Phase | Description | Status | Measured Output |
@@ -27,6 +27,11 @@
 | `TC-8.2` | Sprint 3 | SQLite playlists + permanent MP3 downloads (`download_track_permanently` / `list_downloaded_tracks` / `CREATE_NO_WINDOW`) | **PASS (Automated 20/20) / MANUAL VERIFICATION REQUIRED (Live Desktop)** | `task-567`: `cargo test` `20 passed; 0 failed` (`0.02s` — includes `playlist_crud_and_cascade_delete`, `ranks_official_topic_artists_above_noise`, `parses_yt_dlp_json_line_offline`, and `clamps_volume_and_manages_queue`), `cargo fmt --check` exit `0`, `cargo clippy -- -D warnings` `0` warnings, `npm run build` `1.95s`, release `tree-sidebar.exe` `18,149,888` bytes. Live `yt-dlp` download to `Music/TreeMusic`, zero CMD popup (`CREATE_NO_WINDOW`), playlist persistence across restarts, and MP3 playback require manual desktop verification. |
 | `TC-8.3` | Sprint 3 | Hybrid Gemini 2.5 Pro/Flash + custom model ID + Ollama 3B fallback (`qwen2.5:3b`) | **PASS (Automated 20/20) / MANUAL VERIFICATION REQUIRED (Live Desktop)** | `task-567`: `cargo test` `20 passed; 0 failed` (`0.02s` — includes `parses_gemini_generate_content_response_offline`, `parses_ollama_tags_and_stream_chunks_offline`, and `settings_roundtrip_and_patch`), `cargo fmt --check` exit `0`, `cargo clippy -- -D warnings` `0` warnings, `npm run build` `1.95s`, release `tree-sidebar.exe` `18,149,888` bytes. Live Gemini 2.5 Pro/Flash/custom model HTTPS requests (`x-goog-api-key` header) and offline fallback to `127.0.0.1:11434` (`qwen2.5:3b`) require manual desktop verification. |
 | `TC-9.1` | Sprint 4 | Edge-snapping draggable `52×56px` logo tab (`up/down/left/right` -> sticks to nearest edge) + `440×660px` Bubble Bento Dashboard | **PASS (Automated 20/20) / MANUAL VERIFICATION REQUIRED (Live Desktop)** | `task-609`: `npm run build` `2.10s`, `cargo fmt --check` exit `0`, `cargo clippy -- -D warnings` `0` warnings, `cargo test` `20 passed; 0 failed` (`0.03s` — includes `snaps_dragged_pill_to_nearest_edge_and_clamps_y` and `dock_geometry_expanded_and_collapsed`), release `tree-sidebar.exe` `18,149,376` bytes. Live drag-and-snap & Bubble Bento interaction require manual desktop verification. |
+| `TC-10.1` | Sprint 6 | Real-time `PcmPipeSource` (`yt-dlp -g` -> `ffmpeg` `s16le` pipe), `SearchCache` (600s) & `StreamCache` (1800s), `Lookahead=1` prefetcher | **PASS (Automated 21/21) / MANUAL VERIFICATION REQUIRED (Live Playback)** | `task-735`: `cargo test` `21 passed; 0 failed` (`0.07s`); `cargo clippy -- -D warnings` `0` warnings. Live streaming startup latency and cache hit verification require interactive playback in `tree-sidebar.exe`. |
+| `TC-10.2` | Sprint 6 | Auto-next queue advance (`250 ms` `recv_timeout` + `sink.empty()`) + `fisher_yates_shuffle` (`music_toggle_shuffle`) | **PASS (Automated 21/21) / MANUAL VERIFICATION REQUIRED (Live Audio)** | `task-735`: `music::tests::clamps_volume_and_manages_queue` + `21/21` Rust tests pass. Continuous track-to-track transition and shuffle order in `MusicPanel` / `BentoHome` require live verification. |
+| `TC-10.3` | Sprint 6 | Windows MP3 download filepath fix (`strip_verbatim_prefix` removing `\\?\`, `--restrict-filenames`, `[id]` fallback scan) | **PASS (Automated 21/21) / MANUAL VERIFICATION REQUIRED (Live Download)** | `task-735`: `music::tests::strips_windows_verbatim_unc_prefix` passed (`21 passed; 0 failed`, `0.07s`). Live YouTube audio download into `Music/TreeMusic` without `"Download completed but file not found"` requires online desktop verification. |
+| `TC-10.4` | Sprint 6 | List-view Music UI, openable playlist track manager (`playlist_remove_track`), artwork thumbnails (`i.ytimg.com` CSP + `thumbnail_url` column), Bento hero card | **PASS (TS/Vite Build) / MANUAL VERIFICATION REQUIRED (Live Visual)** | `task-726`: `npm run build` (`tsc && vite build`) succeeded in `2.60s` (`dist/assets/index-BPokOA36.js` `301.74 kB`, `index-D0ot1Dva.css` `49.17 kB`). Thumbnail rendering and playlist drill-down require live UI check. |
+| `TC-10.5` | Sprint 6 | Dark mode (`app_settings.theme_mode` + `.dark` CSS vars across all 7 views), drifting ambient shapes (`shape-drift-*`), pill input focus & `h-9`+ button targets | **PASS (TS/Vite Build & Rust) / MANUAL VERIFICATION REQUIRED (Live Visual)** | `task-726` (`npm run build` `2.60s`) & `task-735` (`cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` `21/21` in `0.07s`). Visual contrast, animations, and clean pill focus require live window verification. |
 
 ## Phase 0 Environment & Storage Measurements
 - **Install Run (`task-164`):** `winget` install completed in `11m0s` (exit code `0`).
@@ -38,10 +43,10 @@
   - `C:\Users\Acer\.ollama`: `0 MB` (`2535 bytes`, no LLM weights pulled yet)
   - `C:\Users\Acer\AppData\Local\Microsoft\WinGet\Packages` (`yt-dlp`, `FFmpeg`, `Deno`): `1301.87 MB`
 
-## Sprint 3 Automated Verification (`task-567`)
-- **`npm run build` (`tsc && vite build`):** **PASS** (`1.95s`)
-- **`cargo fmt --check`:** **PASS** (exit `0`)
-- **`cargo clippy -- -D warnings`:** **PASS** (`0` warnings)
-- **`cargo test`:** **PASS** (`20 passed; 0 failed` in `0.02s`)
-- **Release Binary (`tree-sidebar.exe`):** **PASS** (`18,149,888` bytes, `1m 05s` release build)
-- **Live Desktop / Browser Checks (`TC-8.1`–`TC-8.3`, plus prior live UI/OS/extension TCs):** **MANUAL VERIFICATION REQUIRED** — verify interactively via `tree-sidebar.exe` or `npm run tauri dev`.
+## Sprint 6 Automated Verification (`task-726` & `task-735`)
+- **`npm run build` (`tsc && vite build`, `task-726`):** **PASS** (`2.60s`; `dist/assets/index-BPokOA36.js` `301.74 kB`, `index-D0ot1Dva.css` `49.17 kB`)
+- **`cargo fmt --check` (`task-735`):** **PASS** (exit `0`)
+- **`cargo clippy --all-targets -- -D warnings` (`task-735`):** **PASS** (`0` warnings)
+- **`cargo test` (`task-735`):** **PASS** (`21 passed; 0 failed` in `0.07s`, adding `music::tests::strips_windows_verbatim_unc_prefix`)
+- **Release Binary (`tree-sidebar.exe`):** Pending rebuild — an active `tree-sidebar.exe` (`PID 11176`) was running on the desktop, locking the output file until closed by the user.
+- **Live Desktop / Browser Checks (`TC-10.1`–`TC-10.5`, plus prior live UI/OS/extension TCs):** **MANUAL VERIFICATION REQUIRED** — verify interactively via the rebuilt `tree-sidebar.exe` or `npm run tauri dev`.

@@ -71,18 +71,21 @@ export function TimerPanel() {
   return (
     <div className="space-y-3">
       {err && (
-        <div role="alert" className="rounded-2xl border border-[#E07A5F] bg-[#F3C4AE]/40 p-2.5 text-[12px]">
+        <div
+          role="alert"
+          className="rounded-2xl border border-[#E07A5F]/60 bg-[#E07A5F]/15 p-3 text-[12px] text-[var(--text-main)]"
+        >
           {err}
         </div>
       )}
 
-      <section className="rounded-[24px] bg-[#FDE2D2]/85 p-4 text-center shadow-xs">
-        <span className="inline-block rounded-full bg-white/90 px-3 py-0.5 text-[11px] font-bold text-[#5B6E65]">
+      <section className="rounded-[24px] border border-[var(--border-warm)] bg-[var(--bg-card)] p-4 text-center shadow-xs">
+        <span className="inline-block rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3 py-1 text-[11px] font-bold text-[var(--text-muted)]">
           {state.mode.replace(/_/g, " ")} · {state.status}
         </span>
         <div
           aria-live="polite"
-          className="tabular-nums my-2 text-5xl font-extrabold tracking-tight text-[#172B24]"
+          className="tabular-nums my-2.5 text-5xl font-extrabold tracking-tight text-[var(--text-main)]"
         >
           {formatDuration(displaySecs)}
         </div>
@@ -92,7 +95,7 @@ export function TimerPanel() {
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           placeholder="What are you studying?"
-          className="mb-3 w-full rounded-full border border-[#E5DED2] bg-white/95 px-4 py-1.5 text-[12px] font-medium text-[#172B24] placeholder-[#5B6E65]"
+          className="mb-3 h-9 w-full rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-4 text-[12px] font-medium text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
         />
 
         <div className="flex gap-2">
@@ -100,7 +103,7 @@ export function TimerPanel() {
             <button
               type="button"
               onClick={() => void handlePauseResume()}
-              className="flex-1 cursor-pointer rounded-full bg-[#172B24] py-2 text-[12px] font-bold text-[#FBF9F5]"
+              className="h-10 flex-1 cursor-pointer rounded-full bg-[#3D7A5A] text-[13px] font-bold text-[#FBF7F0] transition-transform hover:bg-[#2F6347] active:scale-[0.98]"
             >
               {state.status === "running" ? "Pause" : "Resume"}
             </button>
@@ -108,7 +111,7 @@ export function TimerPanel() {
             <button
               type="button"
               onClick={() => void startMode("pomodoro_work")}
-              className="flex-1 cursor-pointer rounded-full bg-[#172B24] py-2 text-[12px] font-bold text-[#FBF9F5]"
+              className="h-10 flex-1 cursor-pointer rounded-full bg-[#3D7A5A] text-[13px] font-bold text-[#FBF7F0] transition-transform hover:bg-[#2F6347] active:scale-[0.98]"
             >
               Start 25m
             </button>
@@ -116,7 +119,7 @@ export function TimerPanel() {
           <button
             type="button"
             onClick={() => void handleReset()}
-            className="cursor-pointer rounded-full border border-[#E5DED2] bg-white/90 px-4 py-2 text-[12px] font-bold text-[#172B24]"
+            className="h-10 cursor-pointer rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-5 text-[13px] font-bold text-[var(--text-main)] transition-colors hover:border-[#3D7A5A]"
           >
             Reset
           </button>
@@ -124,7 +127,7 @@ export function TimerPanel() {
       </section>
 
       {/* Circular & Pill Preset Bubbles */}
-      <section className="rounded-[24px] bg-[#F3EFE7]/95 p-3 shadow-xs">
+      <section className="rounded-[24px] border border-[var(--border-warm)] bg-[var(--bg-card)] p-3.5 shadow-xs">
         <div className="flex items-center justify-between gap-2">
           {[
             ["25m", () => void startMode("pomodoro_work")],
@@ -135,7 +138,7 @@ export function TimerPanel() {
               key={txt as string}
               type="button"
               onClick={fn as () => void}
-              className="flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-[#E5DED2] bg-white/95 text-[12px] font-bold text-[#172B24] shadow-2xs hover:bg-[#FDE2D2]"
+              className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] text-[12px] font-bold text-[var(--text-main)] shadow-2xs transition-colors hover:border-[#E07A5F] hover:bg-[#E07A5F]/15"
             >
               {txt as string}
             </button>
@@ -143,13 +146,13 @@ export function TimerPanel() {
           <button
             type="button"
             onClick={() => void startMode("stopwatch")}
-            className="flex-1 cursor-pointer rounded-full border border-[#E5DED2] bg-[#DDF3E4] py-3 text-[12px] font-bold text-[#172B24] shadow-2xs hover:bg-[#CBEAD4]"
+            className="h-12 flex-1 cursor-pointer rounded-full border border-[#3D7A5A]/40 bg-[#3D7A5A]/15 text-[12px] font-bold text-[var(--text-main)] shadow-2xs transition-colors hover:bg-[#3D7A5A]/25"
           >
             Stopwatch
           </button>
         </div>
 
-        <div className="mt-2.5 flex gap-2">
+        <div className="mt-3 flex gap-2">
           <input
             type="number"
             min={1}
@@ -157,7 +160,7 @@ export function TimerPanel() {
             value={customMinutes}
             onChange={(e) => setCustomMinutes(e.target.value)}
             aria-label="Custom minutes"
-            className="tabular-nums w-20 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-1 text-center text-[12px] font-semibold"
+            className="tabular-nums h-9 w-20 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3 text-center text-[12px] font-bold text-[var(--text-main)] focus:border-[#3D7A5A] focus:outline-none"
           />
           <button
             type="button"
@@ -165,7 +168,7 @@ export function TimerPanel() {
               const mins = Math.max(1, Number(customMinutes) || 10);
               void startMode("custom", mins * 60);
             }}
-            className="flex-1 cursor-pointer rounded-full border border-[#E2D9CB] bg-[#E6F0EA] py-1 text-[12px] font-semibold text-[#1F3A2B] hover:bg-[#F3C4AE]"
+            className="h-9 flex-1 cursor-pointer rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] text-[12px] font-bold text-[var(--text-main)] transition-colors hover:border-[#3D7A5A] hover:bg-[#3D7A5A]/15"
           >
             Start Custom (min)
           </button>
@@ -173,21 +176,27 @@ export function TimerPanel() {
       </section>
 
       {/* Recent Sessions */}
-      <section className="rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-3">
-        <div className="mb-1.5 text-[11px] font-semibold text-[#5C6F63]">Daily Growth</div>
+      <section className="rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-card)] p-3.5">
+        <div className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+          Daily Growth
+        </div>
         {sessions.length === 0 ? (
-          <p className="text-[12px] text-[#5C6F63]">Complete a sprint to log your study streak.</p>
+          <p className="text-[12px] text-[var(--text-muted)]">
+            Complete a sprint to log your study streak.
+          </p>
         ) : (
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-2">
             {sessions.map((s) => (
               <div
                 key={s.id}
-                className="flex items-center justify-between rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-1 text-[11px]"
+                className="flex h-8 items-center justify-between rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3 text-[11px] text-[var(--text-main)]"
               >
-                <span className="truncate font-medium">
+                <span className="truncate font-semibold">
                   {s.label ?? s.mode.replace(/_/g, " ")}
                 </span>
-                <span className="tabular-nums text-[#3D7A5A]">{formatDuration(s.actualSecs)}</span>
+                <span className="tabular-nums font-bold text-[#3D7A5A]">
+                  {formatDuration(s.actualSecs)}
+                </span>
               </div>
             ))}
           </div>

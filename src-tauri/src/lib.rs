@@ -30,8 +30,8 @@ use crate::focus::{
     ScreenRegion, ScreenshotResult,
 };
 use crate::music::{
-    download_track_permanently, list_downloaded_tracks, search_yt_dlp, MusicController,
-    PlaybackState, TrackKind, TrackResult,
+    download_track_permanently, list_downloaded_tracks, MusicController, PlaybackState, TrackKind,
+    TrackResult,
 };
 use crate::notes::{
     append_clip, delete_note, list_markdown_notes, read_clipboard_text, read_note, write_note,
@@ -407,9 +407,14 @@ async fn fetch_stocks(
 
 // --- Phase 4: Music ---
 #[tauri::command]
-async fn music_search(query: String, limit: Option<u8>) -> Result<Vec<TrackResult>, AppError> {
+async fn music_search(
+    music: State<'_, MusicController>,
+    query: String,
+    limit: Option<u8>,
+) -> Result<Vec<TrackResult>, AppError> {
+    let ctrl = music.inner().clone();
     let lim = limit.unwrap_or(8);
-    tokio::task::spawn_blocking(move || search_yt_dlp(&query, lim))
+    tokio::task::spawn_blocking(move || ctrl.search_cached(&query, lim))
         .await
         .map_err(|e| AppError::Media(e.to_string()))?
 }
@@ -422,8 +427,13 @@ async fn music_play(
     kind: Option<TrackKind>,
     title: Option<String>,
     artist: Option<String>,
+    thumbnail_url: Option<String>,
 ) -> Result<PlaybackState, AppError> {
-    let state = music.play(source, kind, title, artist)?;
+    let ctrl = music.inner().clone();
+    let state =
+        tokio::task::spawn_blocking(move || ctrl.play(source, kind, title, artist, thumbnail_url))
+            .await
+            .map_err(|e| AppError::Media(e.to_string()))??;
     let _ = app.emit("music-state", &state);
     Ok(state)
 }
@@ -543,12 +553,32 @@ fn playlist_add_track(
 }
 
 #[tauri::command]
-fn playlist_play(
+fn music_toggle_shuffle(
+    app: AppHandle,
+    music: State<'_, MusicController>,
+) -> Result<PlaybackState, AppError> {
+    let state = music.toggle_shuffle()?;
+    let _ = app.emit("music-state", &state);
+    Ok(state)
+}
+
+#[tauri::command]
+fn playlist_remove_track(db: State<'_, DbState>, track_row_id: i64) -> Result<(), AppError> {
+    db.remove_track_from_playlist(track_row_id)
+}
+
+#[tauri::command]
+async fn playlist_play(
     app: AppHandle,
     music: State<'_, MusicController>,
     tracks: Vec<TrackResult>,
+    shuffle: Option<bool>,
 ) -> Result<PlaybackState, AppError> {
-    let state = music.play_playlist(tracks)?;
+    let ctrl = music.inner().clone();
+    let state =
+        tokio::task::spawn_blocking(move || ctrl.play_playlist(tracks, shuffle.unwrap_or(false)))
+            .await
+            .map_err(|e| AppError::Media(e.to_string()))??;
     let _ = app.emit("music-state", &state);
     Ok(state)
 }
@@ -766,6 +796,7 @@ pub fn run() {
             focus_ctrl.spawn_loopback_server();
 
             let music_ctrl = MusicController::new(data_dir.join("music_cache"));
+            music_ctrl.attach_app(app.handle().clone());
 
             app.manage(db);
             app.manage(WindowController::new(initial_edge));
@@ -820,12 +851,14 @@ pub fn run() {
             music_get_state,
             music_queue_add,
             music_queue_next,
+            music_toggle_shuffle,
             music_download,
             music_list_downloads,
             playlist_list,
             playlist_create,
             playlist_delete,
             playlist_add_track,
+            playlist_remove_track,
             playlist_play,
             focus_start,
             focus_stop,

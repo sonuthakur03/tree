@@ -33,7 +33,6 @@ export function BentoHome({
   });
   const [latestNote, setLatestNote] = useState<string>("Tap to view or clip notes anytime.");
   const [quickNote, setQuickNote] = useState("");
-  const [musicSourceTab, setMusicSourceTab] = useState<"offline" | "online">("offline");
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -87,6 +86,10 @@ export function BentoHome({
     }
   }
 
+  async function toggleShuffle() {
+    onPlaybackChange(await invoke<PlaybackState>("music_toggle_shuffle"));
+  }
+
   async function handleQuickNote() {
     const clean = quickNote.trim();
     if (!clean) return;
@@ -106,28 +109,132 @@ export function BentoHome({
   }
 
   const total = timer.targetSecs ?? 1500;
-  const remaining = timer.targetSecs !== null ? Math.max(0, total - timer.elapsedSecs) : timer.elapsedSecs;
+  const remaining =
+    timer.targetSecs !== null ? Math.max(0, total - timer.elapsedSecs) : timer.elapsedSecs;
   const progress = total > 0 ? Math.min(1, timer.elapsedSecs / total) : 0;
-  const circumference = 2 * Math.PI * 52;
+  const circumference = 2 * Math.PI * 50;
   const strokeDashoffset = circumference * (1 - progress);
+
+  const track = playback.currentTrack;
 
   return (
     <div className="space-y-3.5">
       {toast && (
-        <div className="rounded-full bg-[#DDF3E4] px-3 py-1 text-center text-[11px] font-bold text-[#172B24]">
+        <div className="rounded-full bg-[var(--bg-mint)] px-3 py-1.5 text-center text-[12px] font-bold">
           {toast}
         </div>
       )}
 
-      {/* Row 1: Circular Timer Ring + Pop-a-Bubble Time Circles */}
-      <section className="flex items-center justify-between gap-3 px-1 py-1">
-        <div className="relative flex h-34 w-34 shrink-0 items-center justify-center">
-          <svg className="h-34 w-34 -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
-            <circle cx="60" cy="60" r="52" fill="#FFFFFF" stroke="#FAD2BB" strokeWidth="8" />
+      {/* Big Playing Music Hero Card when a track is loaded */}
+      {track ? (
+        <section className="overflow-hidden rounded-[24px] bg-[var(--bg-mint)] shadow-xs">
+          <div className="relative h-36 w-full overflow-hidden bg-[#1D352B]">
+            {track.thumbnailUrl ? (
+              <img
+                src={track.thumbnailUrl}
+                alt={track.title}
+                className="h-full w-full object-cover opacity-90"
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#2E7D5B] to-[#172B24]">
+                <div className="h-16 w-16 rounded-full border-4 border-[#8AD1A8]/60 bg-[#172B24]" />
+              </div>
+            )}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+            <div className="absolute bottom-2.5 left-3.5 right-3.5 text-white">
+              <div className="truncate text-[14px] font-extrabold">{track.title}</div>
+              <div className="flex items-center justify-between text-[11px] text-white/85">
+                <span className="truncate">{track.artist}</span>
+                <span className="tabular-nums ml-2 shrink-0">{formatDuration(playback.positionSecs)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between px-3.5 py-2.5">
+            <button
+              type="button"
+              onClick={() => void toggleShuffle()}
+              title="Toggle Shuffle"
+              className={`h-9 cursor-pointer rounded-full px-3 text-[11px] font-bold ${
+                playback.shuffle
+                  ? "bg-[var(--text-main)] text-[var(--bg-shell)]"
+                  : "bg-[var(--bg-card-alt)] text-[var(--text-main)]"
+              }`}
+            >
+              {playback.shuffle ? "Shuffle ON" : "Shuffle"}
+            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate("music")}
+                className="h-9 cursor-pointer rounded-full bg-[var(--bg-card-alt)] px-3 text-[11px] font-bold"
+              >
+                Queue ({playback.queue.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => void togglePlay()}
+                aria-label="Play or pause"
+                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-[var(--text-main)] text-[13px] font-bold text-[var(--bg-shell)] shadow-xs"
+              >
+                {playback.status === "playing" ? "❚❚" : "▶"}
+              </button>
+              <button
+                type="button"
+                disabled={playback.queue.length === 0}
+                onClick={() =>
+                  void invoke("music_queue_next")
+                    .then((s) => onPlaybackChange(s as PlaybackState))
+                    .catch(() => {})
+                }
+                aria-label="Next track"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[var(--bg-card-alt)] text-[12px] font-extrabold disabled:opacity-40"
+              >
+                ››
+              </button>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <section className="flex items-center justify-between rounded-[24px] bg-[var(--bg-mint)] p-3.5 shadow-xs">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#2E7D5B]">
+              <div className="h-5 w-5 rounded-full bg-[#8AD1A8]" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[13px] font-extrabold">Music in full bloom</div>
+              <div className="text-[11px] text-[var(--text-muted)]">
+                Search YT Music or play offline MP3s
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate("music")}
+            className="h-9 shrink-0 cursor-pointer rounded-full bg-[var(--text-main)] px-4 text-[12px] font-bold text-[var(--bg-shell)]"
+          >
+            Open
+          </button>
+        </section>
+      )}
+
+      {/* Circular Timer Ring + Pop-a-Bubble Time Circles */}
+      <section className="flex items-center justify-between gap-3 px-1">
+        <div className="relative flex h-32 w-32 shrink-0 items-center justify-center">
+          <svg className="h-32 w-32 -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
             <circle
               cx="60"
               cy="60"
-              r="52"
+              r="50"
+              fill="var(--bg-card-alt)"
+              stroke="#FAD2BB"
+              strokeWidth="8"
+            />
+            <circle
+              cx="60"
+              cy="60"
+              r="50"
               fill="none"
               stroke="#E88D67"
               strokeWidth="8"
@@ -137,13 +244,13 @@ export function BentoHome({
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="tabular-nums text-[26px] font-extrabold tracking-tight text-[#172B24]">
+            <span className="tabular-nums text-[22px] font-extrabold tracking-tight">
               {formatDuration(remaining)}
             </span>
             <button
               type="button"
               onClick={() => void toggleTimer()}
-              className="mt-1 cursor-pointer rounded-full bg-[#172B24] px-4 py-1 text-[11px] font-bold text-[#FBF9F5] shadow-xs hover:bg-[#2E7D5B]"
+              className="mt-1 cursor-pointer rounded-full bg-[var(--text-main)] px-4 py-1 text-[11px] font-bold text-[var(--bg-shell)] hover:opacity-90"
             >
               {timer.status === "running" ? "Pause" : timer.status === "paused" ? "Resume" : "Start"}
             </button>
@@ -151,16 +258,14 @@ export function BentoHome({
         </div>
 
         <div className="flex-1">
-          <div className="mb-2.5 text-[12px] font-bold text-[#172B24]">
-            Pop a bubble to set time
-          </div>
+          <div className="mb-2 text-[12px] font-bold">Pop a bubble to set time</div>
           <div className="flex flex-wrap gap-2">
             {[5, 15, 25, 50].map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => void startBubbleMinutes(m)}
-                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-[#E5DED2] bg-white/95 text-[12px] font-bold text-[#172B24] shadow-xs transition-transform hover:scale-105 hover:bg-[#FDE2D2]"
+                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] text-[12px] font-bold shadow-xs transition-transform hover:scale-105 hover:bg-[var(--bg-peach)]"
               >
                 {m}m
               </button>
@@ -169,156 +274,59 @@ export function BentoHome({
         </div>
       </section>
 
-      {/* Row 2: Mint Music Bento Widget */}
-      <section className="rounded-[24px] bg-[#DDF3E4]/95 p-3.5 text-[#172B24] shadow-xs">
-        <div className="mb-2.5 flex items-center justify-between">
-          <div className="inline-flex rounded-full bg-[#CBEAD4] p-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                setMusicSourceTab("offline");
-                onNavigate("music");
-              }}
-              className={`cursor-pointer rounded-full px-3.5 py-0.5 text-[11px] font-bold ${
-                musicSourceTab === "offline" ? "bg-white shadow-2xs" : "text-[#426653]"
-              }`}
-            >
-              Offline
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMusicSourceTab("online");
-                onNavigate("music");
-              }}
-              className={`cursor-pointer rounded-full px-3.5 py-0.5 text-[11px] font-bold ${
-                musicSourceTab === "online" ? "bg-white shadow-2xs" : "text-[#426653]"
-              }`}
-            >
-              Online
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate("music")}
-            className="cursor-pointer text-[11px] font-bold text-[#2E7D5B] hover:underline"
-          >
-            Library ›
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between gap-2.5">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2E7D5B] shadow-2xs">
-              <div className="h-5 w-5 rounded-full bg-[#8AD1A8]" />
-            </div>
-            <div className="min-w-0">
-              <div className="truncate text-[13px] font-extrabold">
-                {playback.currentTrack ? playback.currentTrack.title : "Rain on leaves"}
-              </div>
-              <div className="truncate text-[11px] font-medium text-[#426653]">
-                {playback.currentTrack ? playback.currentTrack.artist : "From your Music folder"}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => onNavigate("music")}
-              aria-label="Open music queue"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white text-[11px] font-extrabold shadow-2xs"
-            >
-              ‹‹
-            </button>
-            <button
-              type="button"
-              onClick={() => void togglePlay()}
-              aria-label="Play or pause"
-              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-[#172B24] text-[12px] font-bold text-[#FBF9F5] shadow-xs"
-            >
-              {playback.status === "playing" ? "❚❚" : "▶"}
-            </button>
-            <button
-              type="button"
-              onClick={() => void invoke("music_queue_next").then((s) => onPlaybackChange(s as PlaybackState)).catch(() => {})}
-              aria-label="Next track"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white text-[11px] font-extrabold shadow-2xs"
-            >
-              ››
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/80">
-          <div
-            className="h-full rounded-full bg-[#2E7D5B] transition-all"
-            style={{ width: playback.status === "playing" ? "58%" : "32%" }}
-          />
-        </div>
-      </section>
-
-      {/* Row 3: 2-Column Pastel Bento Tiles */}
+      {/* 2-Column Pastel Bento Tiles */}
       <section className="grid grid-cols-2 gap-3">
         <button
           type="button"
           onClick={() => onNavigate("notes")}
-          className="cursor-pointer rounded-[24px] bg-[#EDE4FF]/95 p-3.5 text-left shadow-xs transition-transform hover:scale-[1.01]"
+          className="cursor-pointer rounded-[24px] bg-[var(--bg-lavender)] p-3.5 text-left shadow-xs transition-transform hover:scale-[1.01]"
         >
-          <div className="text-[13px] font-extrabold text-[#172B24]">Quick note</div>
-          <p className="mt-1.5 line-clamp-3 text-[11px] font-medium leading-relaxed text-[#4E4566]">
+          <div className="text-[13px] font-extrabold">Quick note</div>
+          <p className="mt-1.5 line-clamp-3 text-[11px] font-medium leading-relaxed text-[var(--text-muted)]">
             {latestNote}
           </p>
         </button>
 
-        <div className="flex flex-col justify-between rounded-[24px] bg-[#FEF3C7]/95 p-3.5 shadow-xs">
-          <div>
-            <div className="text-[13px] font-extrabold text-[#172B24]">Focus & AI</div>
-            <div className="mt-2 space-y-1.5 text-[11px] font-semibold text-[#5C5331]">
-              <button
-                type="button"
-                onClick={() => void toggleQuickFocus()}
-                className="flex w-full cursor-pointer items-center gap-2 text-left hover:underline"
-              >
-                <span className="inline-block h-3.5 w-3.5 rounded-md border border-[#5C5331]/60 bg-white/70" />
-                <span>{focusState.active ? "Focus Active" : "Start Focus"}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate("ai")}
-                className="flex w-full cursor-pointer items-center gap-2 text-left hover:underline"
-              >
-                <span className="inline-block h-3.5 w-3.5 rounded-md border border-[#5C5331]/60 bg-white/70" />
-                <span>Ask AI Assistant</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate("news")}
-                className="flex w-full cursor-pointer items-center gap-2 text-left hover:underline"
-              >
-                <span className="inline-block h-3.5 w-3.5 rounded-md border border-[#5C5331]/60 bg-white/70" />
-                <span>News & Markets</span>
-              </button>
-            </div>
+        <div className="flex flex-col justify-between rounded-[24px] bg-[var(--bg-butter)] p-3.5 shadow-xs">
+          <div className="text-[13px] font-extrabold">Focus & AI</div>
+          <div className="mt-2 space-y-2 text-[11px] font-bold text-[var(--text-muted)]">
+            <button
+              type="button"
+              onClick={() => void toggleQuickFocus()}
+              className="flex w-full cursor-pointer items-center gap-2 text-left hover:text-[var(--text-main)]"
+            >
+              <span className="inline-block h-3.5 w-3.5 rounded border border-current" />
+              <span>{focusState.active ? "Focus Active" : "Start Focus"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("ai")}
+              className="flex w-full cursor-pointer items-center gap-2 text-left hover:text-[var(--text-main)]"
+            >
+              <span className="inline-block h-3.5 w-3.5 rounded border border-current" />
+              <span>Ask AI Assistant</span>
+            </button>
           </div>
         </div>
       </section>
 
-      {/* Row 4: Quick Note Pill Bar */}
-      <div className="flex items-center gap-2 pt-0.5">
-        <input
-          type="text"
-          value={quickNote}
-          onChange={(e) => setQuickNote(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && void handleQuickNote()}
-          placeholder="Write a note..."
-          className="flex-1 rounded-full border border-[#E5DED2] bg-white/95 px-4 py-2 text-[12px] font-medium text-[#172B24] placeholder-[#5B6E65] shadow-2xs"
-        />
+      {/* Quick Note Pill Input (clean outer ring, zero inner box) */}
+      <div className="flex items-center gap-2">
+        <div className="flex flex-1 items-center rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-4 py-1.5 shadow-2xs focus-within:ring-2 focus-within:ring-[var(--accent-warm)]">
+          <input
+            type="text"
+            value={quickNote}
+            onChange={(e) => setQuickNote(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && void handleQuickNote()}
+            placeholder="Write a note..."
+            className="w-full bg-transparent text-[12px] font-medium text-[var(--text-main)] placeholder-[var(--text-muted)]"
+          />
+        </div>
         <button
           type="button"
           onClick={() => void handleQuickNote()}
           aria-label="Save quick note"
-          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#172B24] text-[18px] font-bold text-[#FBF9F5] shadow-xs hover:bg-[#2E7D5B]"
+          className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--text-main)] text-[18px] font-bold text-[var(--bg-shell)] shadow-xs hover:opacity-90"
         >
           +
         </button>

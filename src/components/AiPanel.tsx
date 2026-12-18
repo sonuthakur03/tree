@@ -132,19 +132,21 @@ export function AiPanel() {
   }
 
   return (
-    <div className="flex h-full flex-col space-y-2">
+    <div className="flex h-full flex-col space-y-2.5">
       <section
         role="radiogroup"
         aria-label="AI Provider"
-        className="grid grid-cols-2 gap-1.5 rounded-full border border-[#E2D9CB] bg-[#F4ECE0] p-1"
+        className="grid grid-cols-2 gap-1.5 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card)] p-1"
       >
         <button
           type="button"
           role="radio"
           aria-checked={provider === "gemini"}
           onClick={() => void switchProvider("gemini")}
-          className={`cursor-pointer rounded-full py-1 text-[11px] font-semibold ${
-            provider === "gemini" ? "bg-[#F3C4AE] text-[#1F3A2B]" : "text-[#5C6F63]"
+          className={`h-9 cursor-pointer rounded-full text-[12px] font-bold transition-colors ${
+            provider === "gemini"
+              ? "bg-[#E07A5F] text-[#FBF7F0]"
+              : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
           }`}
         >
           Gemini (API)
@@ -154,8 +156,10 @@ export function AiPanel() {
           role="radio"
           aria-checked={provider === "ollama"}
           onClick={() => void switchProvider("ollama")}
-          className={`cursor-pointer rounded-full py-1 text-[11px] font-semibold ${
-            provider === "ollama" ? "bg-[#F3C4AE] text-[#1F3A2B]" : "text-[#5C6F63]"
+          className={`h-9 cursor-pointer rounded-full text-[12px] font-bold transition-colors ${
+            provider === "ollama"
+              ? "bg-[#3D7A5A] text-[#FBF7F0]"
+              : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
           }`}
         >
           Ollama (Low-RAM)
@@ -163,12 +167,12 @@ export function AiPanel() {
       </section>
 
       {provider === "gemini" ? (
-        <section className="space-y-1.5 rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-2.5">
-          <div className="flex items-center justify-between gap-1.5">
+        <section className="space-y-2 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-card)] p-3">
+          <div className="flex items-center justify-between gap-2">
             <select
               value={geminiModel}
               onChange={(e) => setGeminiModel(e.target.value)}
-              className="rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-2.5 py-0.5 text-[11px]"
+              className="h-9 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3 text-[11px] font-semibold text-[var(--text-main)] focus:border-[#3D7A5A] focus:outline-none"
             >
               <option value="gemini-2.5-flash">gemini-2.5-flash</option>
               <option value="gemini-2.5-pro">gemini-2.5-pro</option>
@@ -179,53 +183,57 @@ export function AiPanel() {
               value={customModel}
               onChange={(e) => setCustomModel(e.target.value)}
               placeholder="Custom model ID..."
-              className="w-28 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-2.5 py-0.5 text-[11px]"
+              className="h-9 min-w-0 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3 text-[11px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
             />
-            <span className="text-[10px] text-[#5C6F63]">{hasKey ? "Saved" : "Fallback"}</span>
+            <span className="shrink-0 text-[10px] font-bold text-[var(--text-muted)]">
+              {hasKey ? "Saved" : "Fallback"}
+            </span>
           </div>
-          <div className="flex gap-1.5">
+          <div className="flex gap-2">
             <input
               type="password"
               value={apiKeyInput}
               onChange={(e) => setApiKeyInput(e.target.value)}
               placeholder="Paste AI Studio API key..."
-              className="flex-1 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-1 text-[11px]"
+              className="h-9 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
             />
             <button
               type="button"
               onClick={() => void saveApiKey()}
-              className="cursor-pointer rounded-full bg-[#F9E4B7] px-3 py-1 text-[11px] font-semibold"
+              className="h-9 shrink-0 cursor-pointer rounded-full bg-[#E8C574] px-4 text-[12px] font-bold text-[#172B24] transition-transform hover:brightness-95 active:scale-95"
             >
               Save
             </button>
           </div>
         </section>
       ) : (
-        <section className="flex items-center justify-between rounded-full border border-[#E2D9CB] bg-[#F4ECE0] px-3 py-1.5">
+        <section className="flex items-center justify-between rounded-full border border-[var(--border-warm)] bg-[var(--bg-card)] px-3.5 py-1.5">
           <div className="flex items-center gap-2">
             <span
-              className={`h-2 w-2 rounded-full ${status.available ? "bg-[#3D7A5A]" : "bg-[#5C6F63]"}`}
+              className={`h-2.5 w-2.5 rounded-full ${status.available ? "bg-[#3D7A5A]" : "bg-[var(--text-muted)]"}`}
             />
             <select
               value={ollamaModel}
               onChange={(e) => setOllamaModel(e.target.value)}
-              className="bg-transparent text-[11px] font-semibold"
+              className="h-8 bg-transparent text-[12px] font-bold text-[var(--text-main)] focus:outline-none"
             >
               {status.models.length > 0 ? (
                 status.models.map((m) => (
-                  <option key={m} value={m}>
+                  <option key={m} value={m} className="bg-[var(--bg-card)] text-[var(--text-main)]">
                     {m}
                   </option>
                 ))
               ) : (
-                <option value="qwen2.5:3b">qwen2.5:3b</option>
+                <option value="qwen2.5:3b" className="bg-[var(--bg-card)] text-[var(--text-main)]">
+                  qwen2.5:3b
+                </option>
               )}
             </select>
           </div>
           <button
             type="button"
             onClick={() => void initAi()}
-            className="cursor-pointer text-[11px] font-medium text-[#5C6F63] hover:text-[#1F3A2B]"
+            className="h-8 cursor-pointer rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[11px] font-bold text-[var(--text-main)] hover:border-[#3D7A5A]"
           >
             Retry
           </button>
@@ -233,14 +241,17 @@ export function AiPanel() {
       )}
 
       {err && (
-        <div role="alert" className="rounded-2xl border border-[#E07A5F] bg-[#F3C4AE]/40 p-2 text-[12px]">
+        <div
+          role="alert"
+          className="rounded-2xl border border-[#E07A5F]/60 bg-[#E07A5F]/15 p-3 text-[12px] text-[var(--text-main)]"
+        >
           {err}
         </div>
       )}
 
-      <div className="flex-1 space-y-2 overflow-y-auto rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-3">
+      <div className="flex-1 space-y-2 overflow-y-auto rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-card)] p-3.5">
         {messages.length === 0 ? (
-          <p className="text-center text-[12px] text-[#5C6F63]">
+          <p className="text-center text-[12px] text-[var(--text-muted)]">
             {provider === "gemini"
               ? "Fast Gemini API ready (auto-falls back to local Ollama if offline)."
               : "Low-RAM local Ollama ready (unloads after 2m idle)."}
@@ -249,19 +260,19 @@ export function AiPanel() {
           messages.map((m, idx) => (
             <div
               key={idx}
-              className={`rounded-2xl border p-2.5 text-[12px] ${
+              className={`rounded-2xl border p-3 text-[12px] text-[var(--text-main)] ${
                 m.role === "user"
-                  ? "border-[#E2D9CB] bg-[#FBF7F0]"
-                  : "border-[#E07A5F]/40 bg-[#E6F0EA]"
+                  ? "border-[var(--border-warm)] bg-[var(--bg-card-alt)]"
+                  : "border-[#3D7A5A]/40 bg-[#3D7A5A]/12"
               }`}
             >
-              <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-[#5C6F63]">
+              <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase text-[var(--text-muted)]">
                 <span>{m.role}</span>
                 {m.role === "assistant" && m.content && (
                   <button
                     type="button"
                     onClick={() => void saveReplyToNote(m.content)}
-                    className="cursor-pointer text-[#3D7A5A] hover:underline"
+                    className="h-7 cursor-pointer rounded-full px-2.5 text-[11px] font-bold text-[#3D7A5A] hover:bg-[#3D7A5A]/15"
                   >
                     Save to Note
                   </button>
@@ -273,20 +284,20 @@ export function AiPanel() {
         )}
       </div>
 
-      <div className="flex gap-1.5">
+      <div className="flex gap-2">
         <input
           type="text"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && void handleSend()}
           placeholder={provider === "gemini" ? "Ask Gemini..." : "Ask local Ollama..."}
-          className="flex-1 rounded-full border border-[#E2D9CB] bg-[#F4ECE0] px-3.5 py-1.5 text-[12px] text-[#1F3A2B]"
+          className="h-10 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card)] px-4 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
         />
         {streaming ? (
           <button
             type="button"
             onClick={() => void handleCancel()}
-            className="cursor-pointer rounded-full bg-[#E07A5F] px-4 py-1.5 text-[12px] font-semibold text-[#FBF7F0]"
+            className="h-10 shrink-0 cursor-pointer rounded-full bg-[#E07A5F] px-5 text-[12px] font-bold text-[#FBF7F0] transition-transform hover:brightness-95 active:scale-95"
           >
             Stop
           </button>
@@ -294,7 +305,7 @@ export function AiPanel() {
           <button
             type="button"
             onClick={() => void handleSend()}
-            className="cursor-pointer rounded-full bg-[#3D7A5A] px-4 py-1.5 text-[12px] font-semibold text-[#FBF7F0]"
+            className="h-10 shrink-0 cursor-pointer rounded-full bg-[#3D7A5A] px-5 text-[12px] font-bold text-[#FBF7F0] transition-transform hover:bg-[#2F6347] active:scale-95"
           >
             Send
           </button>

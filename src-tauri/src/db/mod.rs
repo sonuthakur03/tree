@@ -43,6 +43,7 @@ pub struct AppSettings {
     pub ai_provider: String,
     pub gemini_api_key: Option<String>,
     pub timer_chime_enabled: bool,
+    pub theme_mode: String,
 }
 
 impl Default for AppSettings {
@@ -59,6 +60,7 @@ impl Default for AppSettings {
             ai_provider: "gemini".to_string(),
             gemini_api_key: None,
             timer_chime_enabled: true,
+            theme_mode: "light".to_string(),
         }
     }
 }
@@ -77,6 +79,7 @@ pub struct AppSettingsPatch {
     pub ai_provider: Option<String>,
     pub gemini_api_key: Option<String>,
     pub timer_chime_enabled: Option<bool>,
+    pub theme_mode: Option<String>,
 }
 
 /// Thread-safe SQLite handle for Tree's local persistence.
@@ -93,6 +96,10 @@ impl DbState {
         let conn = Connection::open(path).map_err(|e| AppError::Database(e.to_string()))?;
         conn.execute_batch(SCHEMA_SQL)
             .map_err(|e| AppError::Database(e.to_string()))?;
+        let _ = conn.execute(
+            "ALTER TABLE music_playlist_tracks ADD COLUMN thumbnail_url TEXT",
+            [],
+        );
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -191,6 +198,12 @@ impl DbState {
         }
         if let Some(chime) = patch.timer_chime_enabled {
             current.timer_chime_enabled = chime;
+        }
+        if let Some(theme) = patch.theme_mode {
+            let t = theme.trim().to_lowercase();
+            if t == "light" || t == "dark" {
+                current.theme_mode = t;
+            }
         }
 
         let json = serde_json::to_string(&current)
@@ -641,7 +654,7 @@ impl DbState {
         for (pid, name, created) in playlists {
             let mut tstmt = conn
                 .prepare(
-                    "SELECT id, track_id, kind, title, artist, duration_secs, source
+                    "SELECT id, track_id, kind, title, artist, duration_secs, source, thumbnail_url
                      FROM music_playlist_tracks WHERE playlist_id = ?1 ORDER BY id ASC",
                 )
                 .map_err(|e| AppError::Database(e.to_string()))?;
@@ -659,6 +672,7 @@ impl DbState {
                         artist: row.get(4)?,
                         duration_secs: row.get(5)?,
                         source: row.get(6)?,
+                        thumbnail_url: row.get(7)?,
                     })
                 })
                 .map_err(|e| AppError::Database(e.to_string()))?
@@ -693,8 +707,8 @@ impl DbState {
             .map_err(|_| AppError::Database("Database mutex poisoned".to_string()))?;
         conn.execute(
             "INSERT INTO music_playlist_tracks
-             (playlist_id, track_id, kind, title, artist, duration_secs, source, added_at_unix)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+             (playlist_id, track_id, kind, title, artist, duration_secs, source, thumbnail_url, added_at_unix)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 playlist_id,
                 track.id,
@@ -703,6 +717,7 @@ impl DbState {
                 track.artist,
                 track.duration_secs,
                 track.source,
+                track.thumbnail_url,
                 now
             ],
         )
@@ -717,6 +732,19 @@ impl DbState {
             .map_err(|_| AppError::Database("Database mutex poisoned".to_string()))?;
         conn.execute("DELETE FROM music_playlists WHERE id = ?1", params![id])
             .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(())
+    }
+
+    pub fn remove_track_from_playlist(&self, track_row_id: i64) -> Result<(), AppError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| AppError::Database("Database mutex poisoned".to_string()))?;
+        conn.execute(
+            "DELETE FROM music_playlist_tracks WHERE id = ?1",
+            params![track_row_id],
+        )
+        .map_err(|e| AppError::Database(e.to_string()))?;
         Ok(())
     }
 }
@@ -774,6 +802,7 @@ mod tests {
                 artist: "Botanical Band".into(),
                 duration_secs: Some(190),
                 source: "https://youtube.com/watch?v=abc".into(),
+                thumbnail_url: Some("https://i.ytimg.com/vi/abc/mqdefault.jpg".into()),
             },
         )
         .expect("add track");

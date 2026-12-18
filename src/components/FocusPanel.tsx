@@ -93,21 +93,24 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
   }
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       {err && (
-        <div role="alert" className="rounded-2xl border border-[#E07A5F] bg-[#F3C4AE]/40 p-2 text-[12px]">
+        <div
+          role="alert"
+          className="rounded-2xl border border-[#E07A5F]/60 bg-[#E07A5F]/15 p-3 text-[12px] text-[var(--text-main)]"
+        >
           {err}
         </div>
       )}
       {snapMsg && (
-        <div className="rounded-full border border-[#3D7A5A]/40 bg-[#E6F0EA] px-3 py-1 text-[11px] font-medium">
+        <div className="rounded-full border border-[#3D7A5A]/45 bg-[#3D7A5A]/15 px-3.5 py-1.5 text-[11px] font-semibold text-[var(--text-main)]">
           {snapMsg}
         </div>
       )}
 
-      <section className="space-y-2 rounded-3xl border border-[#E2D9CB] bg-[#F9E4B7]/75 p-3">
-        <div className="flex items-center justify-between">
-          <span className="text-[13px] font-bold">
+      <section className="space-y-2.5 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-card)] p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[13px] font-extrabold text-[var(--text-main)]">
             Focus Mode: {focusState.active ? "ACTIVE" : "OFF"}
           </span>
           <input
@@ -117,31 +120,31 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
             value={durationMins}
             onChange={(e) => setDurationMins(e.target.value)}
             aria-label="Focus duration minutes"
-            className="tabular-nums w-16 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-2.5 py-0.5 text-center text-[12px] font-semibold"
+            className="tabular-nums h-9 w-20 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3 text-center text-[12px] font-bold text-[var(--text-main)] focus:border-[#3D7A5A] focus:outline-none"
           />
         </div>
         <button
           type="button"
           onClick={() => void handleToggleFocus()}
-          className={`w-full cursor-pointer rounded-full py-2 text-[12px] font-semibold ${
+          className={`h-10 w-full cursor-pointer rounded-full text-[13px] font-bold text-[#FBF7F0] transition-transform active:scale-[0.98] ${
             focusState.active
-              ? "bg-[#E07A5F] text-[#FBF7F0]"
-              : "bg-[#3D7A5A] text-[#FBF7F0]"
+              ? "bg-[#E07A5F] hover:brightness-95"
+              : "bg-[#3D7A5A] hover:bg-[#2F6347]"
           }`}
         >
           {focusState.active ? "Stop Focus Mode" : "Start Focus Mode"}
         </button>
       </section>
 
-      <section className="space-y-2 rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-3">
-        <div className="text-[11px] font-semibold text-[#5C6F63]">
+      <section className="space-y-2.5 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-card)] p-3.5">
+        <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
           Blocked Apps & Chrome/Brave Domains
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex gap-2">
           <select
             value={kind}
             onChange={(e) => setKind(e.target.value as FocusRuleKind)}
-            className="rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-2.5 py-1 text-[11px]"
+            className="h-9 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3 text-[12px] font-medium text-[var(--text-main)] focus:border-[#3D7A5A] focus:outline-none"
           >
             <option value="domain">Domain</option>
             <option value="app">App .exe</option>
@@ -150,13 +153,14 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
             type="text"
             value={value}
             onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && void handleAddRule()}
             placeholder={kind === "domain" ? "youtube.com" : "discord.exe"}
-            className="flex-1 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-1 text-[12px]"
+            className="h-9 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
           />
           <button
             type="button"
             onClick={() => void handleAddRule()}
-            className="cursor-pointer rounded-full bg-[#F9E4B7] px-3 py-1 text-[11px] font-semibold"
+            className="h-9 shrink-0 cursor-pointer rounded-full bg-[#E8C574] px-4 text-[12px] font-bold text-[#172B24] transition-transform hover:brightness-95 active:scale-95"
           >
             + Add
           </button>
@@ -166,14 +170,15 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
           {rules.map((r) => (
             <span
               key={r.id}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-1 text-[11px]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] pl-3 pr-1 text-[11px] text-[var(--text-main)]"
             >
-              <span className="text-[10px] font-semibold text-[#5C6F63]">{r.kind}</span>
-              <span>{r.value}</span>
+              <span className="text-[10px] font-bold text-[var(--text-muted)]">{r.kind}</span>
+              <span className="font-medium">{r.value}</span>
               <button
                 type="button"
                 onClick={() => void handleDeleteRule(r.id)}
-                className="cursor-pointer text-[#5C6F63] hover:text-[#1F3A2B]"
+                aria-label={`Delete rule ${r.value}`}
+                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-sm text-[var(--text-muted)] hover:bg-[#E07A5F]/20 hover:text-[#E07A5F]"
               >
                 ×
               </button>
@@ -182,19 +187,19 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
         </div>
       </section>
 
-      <section className="space-y-2 rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-3">
-        <div className="flex gap-1.5">
+      <section className="space-y-2.5 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-card)] p-3.5">
+        <div className="flex gap-2">
           <input
             type="text"
             value={snapDir}
             onChange={(e) => setSnapDir(e.target.value)}
             placeholder="Default: Pictures/TreeSnaps"
-            className="flex-1 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-1 text-[11px]"
+            className="h-9 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
           />
           <button
             type="button"
             onClick={() => void handleSaveSnapDir()}
-            className="cursor-pointer rounded-full border border-[#E2D9CB] bg-[#F9E4B7] px-3 py-1 text-[11px] font-semibold"
+            className="h-9 shrink-0 cursor-pointer rounded-full bg-[#E8C574] px-4 text-[12px] font-bold text-[#172B24] transition-transform hover:brightness-95 active:scale-95"
           >
             Set Dir
           </button>
@@ -202,7 +207,7 @@ export function FocusPanel({ focusState, onFocusChange }: Props) {
         <button
           type="button"
           onClick={() => void handleScreenshot()}
-          className="w-full cursor-pointer rounded-full border border-[#E2D9CB] bg-[#E6F0EA] py-1.5 text-[12px] font-semibold text-[#1F3A2B] hover:bg-[#F3C4AE]"
+          className="h-10 w-full cursor-pointer rounded-full border border-[#3D7A5A]/45 bg-[#3D7A5A]/15 text-[12px] font-bold text-[var(--text-main)] transition-colors hover:bg-[#3D7A5A]/25"
         >
           Capture Screenshot PNG
         </button>

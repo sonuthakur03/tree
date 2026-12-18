@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS music_playlist_tracks (
     artist          TEXT NOT NULL,
     duration_secs   INTEGER,
     source          TEXT NOT NULL,
+    thumbnail_url   TEXT,
     added_at_unix   INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_playlist_tracks_pid ON music_playlist_tracks (playlist_id, id);

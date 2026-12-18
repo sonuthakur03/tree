@@ -10,45 +10,51 @@ import { MusicPanel } from "./components/MusicPanel";
 import { NewsPanel } from "./components/NewsPanel";
 import { NotesPanel } from "./components/NotesPanel";
 import { TimerPanel } from "./components/TimerPanel";
-import type { DockEdge, FocusState, PlaybackState, WindowState } from "./types/ipc";
+import type { AppSettings, DockEdge, FocusState, PlaybackState, WindowState } from "./types/ipc";
 
 type TabId = "home" | "timer" | "music" | "notes" | "news" | "ai" | "focus";
 
-const BUBBLES: { id: TabId; label: string; bubbleStyle: string }[] = [
+const BUBBLES: { id: TabId; label: string; lightBg: string; darkBg: string }[] = [
   {
     id: "home",
     label: "Home",
-    bubbleStyle: "bg-gradient-to-b from-[#EDF7F1] to-[#CFEAD9]",
+    lightBg: "bg-gradient-to-b from-[#EDF7F1] to-[#CFEAD9]",
+    darkBg: "dark:from-[#1F3A2F] dark:to-[#162921]",
   },
   {
     id: "timer",
     label: "Timer",
-    bubbleStyle: "bg-gradient-to-b from-[#FFF1E8] to-[#FBD5BE]",
+    lightBg: "bg-gradient-to-b from-[#FFF1E8] to-[#FBD5BE]",
+    darkBg: "dark:from-[#432B24] dark:to-[#2F1E19]",
   },
   {
     id: "music",
     label: "Music",
-    bubbleStyle: "bg-gradient-to-b from-[#E7FAF0] to-[#BCEFD4]",
+    lightBg: "bg-gradient-to-b from-[#E7FAF0] to-[#BCEFD4]",
+    darkBg: "dark:from-[#1C3C2D] dark:to-[#142A20]",
   },
   {
     id: "notes",
     label: "Notes",
-    bubbleStyle: "bg-gradient-to-b from-[#F4EEFF] to-[#DECFFD]",
+    lightBg: "bg-gradient-to-b from-[#F4EEFF] to-[#DECFFD]",
+    darkBg: "dark:from-[#2F2747] dark:to-[#221C34]",
   },
   {
     id: "news",
     label: "News",
-    bubbleStyle: "bg-gradient-to-b from-[#FFF9E6] to-[#FCE59E]",
+    lightBg: "bg-gradient-to-b from-[#FFF9E6] to-[#FCE59E]",
+    darkBg: "dark:from-[#3C331A] dark:to-[#2B2412]",
   },
   {
     id: "ai",
     label: "AI",
-    bubbleStyle: "bg-gradient-to-b from-[#EAF6FF] to-[#C5E5FC]",
+    lightBg: "bg-gradient-to-b from-[#EAF6FF] to-[#C5E5FC]",
+    darkBg: "dark:from-[#1B3549] dark:to-[#132534]",
   },
 ];
 
 function BubbleIcon({ id }: { id: TabId }) {
-  const cls = "h-4 w-4 stroke-[#172B24]";
+  const cls = "h-4 w-4 stroke-current";
   switch (id) {
     case "home":
       return (
@@ -85,7 +91,7 @@ function BubbleIcon({ id }: { id: TabId }) {
       return (
         <svg className={cls} viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="9" />
-          <path d="M3.5 9h17M3.5 15h17M12 3a13 13 0 0 0 0 18" />
+          <path d="M3.5 9h17M3.5 15h17M12 3a13 14 0 0 0 0 18" />
         </svg>
       );
     default:
@@ -105,6 +111,7 @@ export function App() {
     alwaysOnTop: true,
     yPx: null,
   });
+  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [focusState, setFocusState] = useState<FocusState>({
     active: false,
     mode: "blocklist",
@@ -118,6 +125,7 @@ export function App() {
     positionSecs: 0,
     durationSecs: null,
     volume: 0.8,
+    shuffle: false,
     queue: [],
   });
   const [activeTab, setActiveTab] = useState<TabId>("home");
@@ -130,6 +138,13 @@ export function App() {
     invoke<WindowState>("window_get_state").then(setWinState).catch(() => {});
     invoke<FocusState>("focus_get_state").then(setFocusState).catch(() => {});
     invoke<PlaybackState>("music_get_state").then(setPlayback).catch(() => {});
+    invoke<AppSettings>("settings_get")
+      .then((s) => {
+        if (s.themeMode === "dark" || s.themeMode === "light") {
+          setTheme(s.themeMode);
+        }
+      })
+      .catch(() => {});
 
     const unWin = listen<WindowState>("window-state-changed", (ev) => setWinState(ev.payload));
     const unFoc = listen<FocusState>("focus-state-changed", (ev) => setFocusState(ev.payload));
@@ -141,6 +156,16 @@ export function App() {
       unMus.then((f) => f());
     };
   }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+  }, [theme]);
+
+  async function toggleTheme() {
+    const next = theme === "light" ? "dark" : "light";
+    setTheme(next);
+    await invoke("settings_update", { patch: { themeMode: next } }).catch(() => {});
+  }
 
   async function updateDock(edge: DockEdge, collapsed: boolean) {
     try {
@@ -235,7 +260,7 @@ export function App() {
         onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && void updateDock(winState.edge, false)}
         title="Click to open Tree • Drag to move along edge"
         aria-label="Open Tree sidebar or drag along screen edge"
-        className={`flex h-full w-full cursor-grab items-center justify-center border border-[#E5DED2] bg-[#FBF9F5] shadow-md active:cursor-grabbing ${
+        className={`flex h-full w-full cursor-grab items-center justify-center border border-[var(--border-warm)] bg-[var(--bg-shell)] shadow-md active:cursor-grabbing ${
           isRight ? "rounded-l-full border-r-0 pl-1" : "rounded-r-full border-l-0 pr-1"
         }`}
       >
@@ -258,77 +283,66 @@ export function App() {
 
   return (
     <div
-      className={`relative flex h-full w-full flex-col overflow-hidden border border-[#E5DED2] bg-[#FBF9F5] text-[#172B24] shadow-xl ${
+      className={`relative flex h-full w-full flex-col overflow-hidden border border-[var(--border-warm)] bg-[var(--bg-shell)] text-[var(--text-main)] shadow-xl transition-colors duration-200 ${
         isRight ? "rounded-l-[28px] border-r-0" : "rounded-r-[28px] border-l-0"
       }`}
     >
-      {/* Playful Ambient Botanical Background Elements */}
+      {/* Moving Ambient Botanical Shapes Background (works in Light & Dark) */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-        <div className="absolute -top-12 -left-10 h-44 w-44 rounded-full bg-[#FDE2D2]/55 blur-2xl" />
-        <div className="absolute top-52 -right-12 h-48 w-48 rounded-full bg-[#DDF3E4]/55 blur-2xl" />
-        <div className="absolute -bottom-14 left-6 h-44 w-44 rounded-full bg-[#EDE4FF]/55 blur-2xl" />
+        <div className="shape-drift-1 absolute -top-10 -left-10 h-48 w-48 rounded-full bg-[var(--bg-peach)] opacity-60 blur-2xl" />
+        <div className="shape-drift-2 absolute top-48 -right-12 h-52 w-52 rounded-full bg-[var(--bg-mint)] opacity-60 blur-2xl" />
+        <div className="shape-drift-1 absolute -bottom-12 left-6 h-48 w-48 rounded-full bg-[var(--bg-lavender)] opacity-55 blur-2xl" />
 
-        {/* Subtle botanical leaf sprig & floating seed dots */}
+        {/* Soft geometric drifting shapes */}
         <svg
-          className="botanical-float absolute top-2 right-16 h-16 w-16 text-[#3D7A5A]/15"
+          className="shape-drift-3 absolute top-14 right-6 h-20 w-20 text-[var(--accent-primary)] opacity-15"
           viewBox="0 0 80 80"
           fill="none"
         >
-          <path
-            d="M12 64C24 44 42 28 66 16"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-          <path
-            d="M32 43C22 39 20 26 30 22C38 25 40 36 32 43Z"
-            fill="currentColor"
-          />
-          <path
-            d="M47 30C45 19 56 12 66 18C63 29 55 34 47 30Z"
-            fill="currentColor"
-          />
-          <circle cx="18" cy="22" r="2.5" fill="#E07A5F" fillOpacity="0.25" />
-          <circle cx="64" cy="48" r="3" fill="#F59E0B" fillOpacity="0.25" />
+          <circle cx="40" cy="40" r="24" stroke="currentColor" strokeWidth="2.5" strokeDasharray="6 6" />
+          <path d="M24 52C32 38 42 28 56 20" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M35 38C28 33 29 24 37 23C42 27 41 34 35 38Z" fill="currentColor" />
         </svg>
 
         <svg
-          className="absolute bottom-4 left-3 h-14 w-20 text-[#3D7A5A]/15"
-          viewBox="0 0 90 60"
+          className="shape-drift-2 absolute bottom-20 left-3 h-20 w-24 text-[var(--accent-warm)] opacity-15"
+          viewBox="0 0 96 80"
           fill="none"
         >
-          <circle cx="14" cy="42" r="3" fill="#8B5CF6" fillOpacity="0.2" />
-          <circle cx="32" cy="48" r="2" fill="currentColor" />
-          <path
-            d="M52 54C56 40 68 30 82 26"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-          <path d="M62 39C54 34 56 23 65 23C71 27 70 35 62 39Z" fill="currentColor" />
+          <rect x="14" y="18" width="24" height="24" rx="8" stroke="currentColor" strokeWidth="2" />
+          <circle cx="66" cy="46" r="14" fill="currentColor" fillOpacity="0.35" />
+          <circle cx="28" cy="64" r="4" fill="currentColor" />
         </svg>
       </div>
 
-      {/* Top Draggable Header */}
+      {/* Top Draggable Header (generous 36px+ click targets) */}
       <header
         onPointerDown={(e) => void handleHeaderPointerDown(e)}
         className="relative z-10 flex shrink-0 cursor-move items-center justify-between px-4 pt-3.5 pb-2.5"
       >
         <div className="flex items-baseline gap-2.5">
-          <span className="text-[22px] font-extrabold tracking-tight text-[#172B24]">
-            tree
-          </span>
-          <span className="text-[11px] font-semibold text-[#5B6E65]">{todayStr}</span>
+          <span className="text-[22px] font-extrabold tracking-tight">tree</span>
+          <span className="text-[11px] font-semibold text-[var(--text-muted)]">{todayStr}</span>
         </div>
 
-        <div data-no-drag="true" className="flex items-center gap-2">
+        <div data-no-drag="true" className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => void toggleTheme()}
+            title={theme === "light" ? "Switch to Dark Mode" : "Switch to Light Mode"}
+            aria-label="Toggle Light and Dark theme"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] text-[14px] shadow-xs transition-transform hover:scale-105"
+          >
+            {theme === "light" ? "☾" : "☀"}
+          </button>
+
           <button
             type="button"
             onClick={() => setActiveTab(activeTab === "focus" ? "home" : "focus")}
-            className={`cursor-pointer rounded-full border px-3 py-1 text-[11px] font-bold transition-colors ${
+            className={`h-9 cursor-pointer rounded-full border px-3.5 text-[12px] font-bold transition-colors ${
               focusState.active
-                ? "border-[#F4A582] bg-[#FDE2D2] text-[#172B24]"
-                : "border-[#E5DED2] bg-white/80 text-[#5B6E65] hover:text-[#172B24]"
+                ? "border-[var(--accent-warm)] bg-[var(--bg-peach)]"
+                : "border-[var(--border-warm)] bg-[var(--bg-card-alt)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
             }`}
           >
             {focusState.active ? "Focus ON" : "Focus"}
@@ -339,7 +353,7 @@ export function App() {
             onClick={() => void updateDock(winState.edge, true)}
             title="Collapse to edge logo"
             aria-label="Collapse sidebar"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#E5DED2] bg-white/90 text-[15px] font-bold text-[#172B24] shadow-xs hover:bg-[#F3EFE7]"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] text-[16px] font-bold shadow-xs hover:bg-[var(--bg-card)]"
           >
             {isRight ? "›" : "‹"}
           </button>
@@ -350,14 +364,14 @@ export function App() {
             onClick={() => void handleSafeExit()}
             title="Save notes & exit Tree"
             aria-label="Save notes and exit Tree"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#F4A582] bg-[#FDE2D2]/85 text-[14px] font-bold text-[#172B24] shadow-xs transition-colors hover:bg-[#E07A5F] hover:text-white disabled:opacity-50"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[var(--accent-warm)] bg-[var(--bg-peach)] text-[14px] font-bold shadow-xs transition-colors hover:bg-[#E07A5F] hover:text-white disabled:opacity-50"
           >
             ✕
           </button>
         </div>
       </header>
 
-      {/* True Circular Bubble Navigation */}
+      {/* Circular Bubble Navigation */}
       <nav
         aria-label="Tree modules"
         role="tablist"
@@ -373,16 +387,14 @@ export function App() {
               aria-selected={selected}
               title={`${b.label} (Ctrl+${i + 1})`}
               onClick={() => setActiveTab(b.id)}
-              className={`flex h-14 w-14 cursor-pointer flex-col items-center justify-center rounded-full shadow-xs transition-transform ${b.bubbleStyle} ${
+              className={`flex h-14 w-14 cursor-pointer flex-col items-center justify-center rounded-full shadow-xs transition-transform ${b.lightBg} ${b.darkBg} ${
                 selected
-                  ? "scale-105 ring-2 ring-[#172B24] shadow-sm"
+                  ? "scale-105 ring-2 ring-[var(--text-main)] shadow-sm"
                   : "opacity-95 hover:scale-105"
               }`}
             >
               <BubbleIcon id={b.id} />
-              <span className="mt-0.5 text-[10px] font-bold text-[#172B24]">
-                {b.label}
-              </span>
+              <span className="mt-0.5 text-[10px] font-bold">{b.label}</span>
             </button>
           );
         })}
@@ -393,7 +405,7 @@ export function App() {
         {errorMsg && (
           <div
             role="alert"
-            className="mb-2.5 rounded-2xl border border-[#F4A582] bg-[#FDE2D2]/80 p-2.5 text-[12px] font-semibold"
+            className="mb-2.5 rounded-2xl border border-[var(--accent-warm)] bg-[var(--bg-peach)] p-2.5 text-[12px] font-semibold"
           >
             {errorMsg}
           </div>

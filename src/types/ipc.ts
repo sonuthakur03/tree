@@ -41,6 +41,7 @@ export interface AppSettings {
   aiProvider: string;
   geminiApiKey: string | null;
   timerChimeEnabled: boolean;
+  themeMode: "light" | "dark";
 }
 
 export type AppSettingsPatch = Partial<AppSettings>;
@@ -158,6 +159,7 @@ export interface TrackResult {
   artist: string;
   durationSecs: number | null;
   source: string;
+  thumbnailUrl?: string | null;
 }
 
 export type PlaybackStatus = "stopped" | "loading" | "playing" | "paused";
@@ -168,6 +170,7 @@ export interface PlaybackState {
   positionSecs: number;
   durationSecs: number | null;
   volume: number;
+  shuffle: boolean;
   queue: TrackResult[];
 }
 

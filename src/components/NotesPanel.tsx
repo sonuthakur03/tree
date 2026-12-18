@@ -151,74 +151,78 @@ export function NotesPanel({ registerFlush }: Props) {
   }
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       {err && (
-        <div role="alert" className="rounded-2xl border border-[#E07A5F] bg-[#F3C4AE]/40 p-2.5 text-[12px]">
+        <div
+          role="alert"
+          className="rounded-2xl border border-[#E07A5F]/60 bg-[#E07A5F]/15 p-3 text-[12px] text-[var(--text-main)]"
+        >
           {err}
         </div>
       )}
       {statusMsg && (
-        <div className="rounded-full border border-[#3D7A5A]/40 bg-[#E6F0EA] px-3 py-1 text-[11px] font-medium text-[#1F3A2B]">
+        <div className="rounded-full border border-[#3D7A5A]/45 bg-[#3D7A5A]/15 px-3.5 py-1.5 text-[11px] font-semibold text-[var(--text-main)]">
           {statusMsg}
         </div>
       )}
 
-      <section className="space-y-2 rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-3">
-        <div className="flex gap-1.5">
+      <section className="space-y-2.5 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-card)] p-3.5">
+        <div className="flex gap-2">
           <input
             type="text"
             value={vaultDir}
             onChange={(e) => setVaultDir(e.target.value)}
             placeholder="Default: Documents/TreeNotes"
             aria-label="Notes folder path"
-            className="flex-1 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-1 text-[11px] text-[#1F3A2B] placeholder-[#5C6F63]"
+            className="h-9 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
           />
           <button
             type="button"
             onClick={() => void handleSaveVaultDir()}
-            className="cursor-pointer rounded-full border border-[#E2D9CB] bg-[#F9E4B7] px-3 py-1 text-[11px] font-semibold"
+            className="h-9 shrink-0 cursor-pointer rounded-full bg-[#E8C574] px-4 text-[12px] font-bold text-[#172B24] transition-transform hover:brightness-95 active:scale-95"
           >
             Set Dir
           </button>
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex gap-2">
           <input
             type="text"
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && void handleCreate()}
             placeholder="New note title..."
-            className="flex-1 rounded-full border border-[#E2D9CB] bg-[#FBF7F0] px-3 py-1.5 text-[12px] text-[#1F3A2B] placeholder-[#5C6F63]"
+            className="h-9 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
           />
           <button
             type="button"
             onClick={() => void handleCreate()}
-            className="cursor-pointer rounded-full bg-[#3D7A5A] px-3.5 py-1.5 text-[11px] font-semibold text-[#FBF7F0]"
+            className="h-9 shrink-0 cursor-pointer rounded-full bg-[#3D7A5A] px-4 text-[12px] font-bold text-[#FBF7F0] transition-transform hover:bg-[#2F6347] active:scale-95"
           >
             + Note
           </button>
         </div>
       </section>
 
-      <section className="rounded-[24px] bg-[#EDE4FF]/90 p-3 shadow-xs">
+      <section className="rounded-[24px] border border-[var(--border-warm)] bg-[var(--bg-card)] p-3.5 shadow-xs">
         {notes.length === 0 ? (
-          <p className="p-2 text-center text-[12px] font-medium text-[#4E4566]">
-            Copy text anywhere and press <kbd className="font-bold text-[#172B24]">Ctrl+Shift+S</kbd> to save it here.
+          <p className="p-2 text-center text-[12px] font-medium text-[var(--text-muted)]">
+            Copy text anywhere and press <kbd className="font-bold text-[var(--text-main)]">Ctrl+Shift+S</kbd> to save it here.
           </p>
         ) : (
-          <div className="grid max-h-32 grid-cols-2 gap-2 overflow-y-auto">
+          <div className="grid max-h-36 grid-cols-2 gap-2 overflow-y-auto pr-0.5">
             {notes.map((n) => (
               <div
                 key={n.path}
-                className={`flex items-center justify-between rounded-2xl border px-3 py-1.5 text-[11px] font-bold ${
+                className={`flex min-h-10 items-center justify-between rounded-2xl border pl-3 pr-1.5 py-1 text-[12px] font-bold transition-colors ${
                   selectedPath === n.path
-                    ? "border-[#172B24] bg-white text-[#172B24] shadow-2xs"
-                    : "border-[#E5DED2] bg-white/75 text-[#4E4566]"
+                    ? "border-[#3D7A5A] bg-[#3D7A5A]/15 text-[var(--text-main)] shadow-2xs"
+                    : "border-[var(--border-warm)] bg-[var(--bg-card-alt)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => void openNote(n.path)}
-                  className="flex-1 cursor-pointer truncate text-left"
+                  className="min-h-8 flex-1 cursor-pointer truncate text-left"
                 >
                   {n.title}.md
                 </button>
@@ -226,7 +230,7 @@ export function NotesPanel({ registerFlush }: Props) {
                   type="button"
                   onClick={() => void handleDelete(n.path)}
                   aria-label={`Delete ${n.title}`}
-                  className="ml-1.5 cursor-pointer text-[#5B6E65] hover:text-[#172B24]"
+                  className="ml-1 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm text-[var(--text-muted)] hover:bg-[#E07A5F]/20 hover:text-[#E07A5F]"
                 >
                   ×
                 </button>
@@ -237,7 +241,7 @@ export function NotesPanel({ registerFlush }: Props) {
       </section>
 
       {selectedPath && (
-        <section className="space-y-2 rounded-3xl border border-[#E2D9CB] bg-[#F4ECE0] p-3">
+        <section className="space-y-2.5 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-card)] p-3.5">
           <textarea
             value={content}
             onChange={(e) => {
@@ -245,12 +249,12 @@ export function NotesPanel({ registerFlush }: Props) {
               setDirty(true);
             }}
             rows={8}
-            className="w-full resize-y rounded-2xl border border-[#E2D9CB] bg-[#FBF7F0] p-2.5 font-mono text-[12px] text-[#1F3A2B]"
+            className="w-full resize-y rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-card-alt)] p-3 font-mono text-[12px] text-[var(--text-main)] focus:border-[#3D7A5A] focus:outline-none"
           />
           <button
             type="button"
             onClick={() => void handleSave()}
-            className="w-full cursor-pointer rounded-full bg-[#3D7A5A] py-1.5 text-[12px] font-semibold text-[#FBF7F0]"
+            className="h-9 w-full cursor-pointer rounded-full bg-[#3D7A5A] text-[12px] font-bold text-[#FBF7F0] transition-transform hover:bg-[#2F6347] active:scale-[0.99]"
           >
             Save Note
           </button>

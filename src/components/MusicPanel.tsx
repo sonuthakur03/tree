@@ -16,7 +16,8 @@ export function MusicPanel({ playback, onStateChange }: Props) {
   const [playlists, setPlaylists] = useState<MusicPlaylist[]>([]);
   const [downloads, setDownloads] = useState<TrackResult[]>([]);
   const [newPlaylistName, setNewPlaylistName] = useState("");
-  const [activePlaylistId, setActivePlaylistId] = useState<number | null>(null);
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<number | null>(null);
+  const [openedPlaylistId, setOpenedPlaylistId] = useState<number | null>(null);
   const [searching, setSearching] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -30,11 +31,11 @@ export function MusicPanel({ playback, onStateChange }: Props) {
       ]);
       setPlaylists(pls);
       setDownloads(dls);
-      if (pls.length > 0 && activePlaylistId === null) {
-        setActivePlaylistId(pls[0].id);
+      if (pls.length > 0 && selectedPlaylistId === null) {
+        setSelectedPlaylistId(pls[0].id);
       }
     } catch {
-      // ignore initial load hiccups
+      // ignore initial hiccups
     }
   }
 
@@ -69,6 +70,7 @@ export function MusicPanel({ playback, onStateChange }: Props) {
         kind: track.kind,
         title: track.title,
         artist: track.artist,
+        thumbnailUrl: track.thumbnailUrl ?? null,
       });
       onStateChange(next);
     } catch (e) {
@@ -100,7 +102,8 @@ export function MusicPanel({ playback, onStateChange }: Props) {
       setErr(null);
       const pl = await invoke<MusicPlaylist>("playlist_create", { name: clean });
       setNewPlaylistName("");
-      setActivePlaylistId(pl.id);
+      setSelectedPlaylistId(pl.id);
+      setOpenedPlaylistId(pl.id);
       await refreshLibrary();
     } catch (e) {
       setErr(String(e));
@@ -108,26 +111,39 @@ export function MusicPanel({ playback, onStateChange }: Props) {
   }
 
   async function handleAddToPlaylist(track: TrackResult) {
-    let targetId = activePlaylistId;
+    let targetId = selectedPlaylistId;
     if (targetId === null) {
       const created = await invoke<MusicPlaylist>("playlist_create", { name: "My Garden" });
       targetId = created.id;
-      setActivePlaylistId(targetId);
+      setSelectedPlaylistId(targetId);
     }
     await invoke("playlist_add_track", { playlistId: targetId, track });
     setMsg("Added to playlist");
     await refreshLibrary();
   }
 
-  async function handlePlayPlaylist(tracks: TrackResult[]) {
+  async function handleRemovePlaylistTrack(compositeId: string) {
+    const rowId = Number(compositeId.split(":")[0]);
+    if (!Number.isFinite(rowId)) return;
+    await invoke("playlist_remove_track", { trackRowId: rowId });
+    await refreshLibrary();
+  }
+
+  async function handlePlayPlaylist(tracks: TrackResult[], shuffle: boolean) {
     if (tracks.length === 0) return;
-    const next = await invoke<PlaybackState>("playlist_play", { tracks });
-    onStateChange(next);
+    setErr(null);
+    try {
+      const next = await invoke<PlaybackState>("playlist_play", { tracks, shuffle });
+      onStateChange(next);
+    } catch (e) {
+      setErr(String(e));
+    }
   }
 
   async function handleDeletePlaylist(id: number) {
     await invoke("playlist_delete", { id });
-    if (activePlaylistId === id) setActivePlaylistId(null);
+    if (selectedPlaylistId === id) setSelectedPlaylistId(null);
+    if (openedPlaylistId === id) setOpenedPlaylistId(null);
     await refreshLibrary();
   }
 
@@ -136,29 +152,36 @@ export function MusicPanel({ playback, onStateChange }: Props) {
     onStateChange(next);
   }
 
+  async function handleToggleShuffle() {
+    const next = await invoke<PlaybackState>("music_toggle_shuffle");
+    onStateChange(next);
+  }
+
+  const openedPlaylist = playlists.find((p) => p.id === openedPlaylistId) ?? null;
+
   return (
     <div className="space-y-3">
-      {/* Search Pill */}
-      <div className="flex items-center gap-1.5 rounded-full border border-[#E2D9CB] bg-[#F4ECE0] px-3 py-1.5">
+      {/* Clean Search Pill (outer ring only, zero inner focus box) */}
+      <div className="flex items-center gap-2 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] py-1 pr-1.5 pl-4 shadow-2xs focus-within:ring-2 focus-within:ring-[var(--accent-warm)]">
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && void handleSearch()}
           placeholder="Search tracks, artists, playlists..."
-          className="flex-1 bg-transparent text-[12px] text-[#1F3A2B] placeholder-[#5C6F63] focus:outline-none"
+          className="flex-1 bg-transparent text-[13px] font-medium text-[var(--text-main)] placeholder-[var(--text-muted)]"
         />
         <button
           type="button"
           disabled={searching}
           onClick={() => void handleSearch()}
-          className="cursor-pointer rounded-full bg-[#3D7A5A] px-3 py-1 text-[11px] font-semibold text-[#FBF7F0]"
+          className="h-9 cursor-pointer rounded-full bg-[#2E7D5B] px-5 text-[12px] font-bold text-white hover:opacity-95"
         >
           {searching ? "..." : "Find"}
         </button>
       </div>
 
-      {/* Sub-navigation Bento Pills */}
+      {/* Generous Sub-navigation Pills */}
       <div className="grid grid-cols-3 gap-2">
         {(
           [
@@ -170,11 +193,14 @@ export function MusicPanel({ playback, onStateChange }: Props) {
           <button
             key={id}
             type="button"
-            onClick={() => setSubTab(id)}
-            className={`cursor-pointer rounded-full border py-1.5 text-[11px] font-semibold transition-colors ${
+            onClick={() => {
+              setSubTab(id);
+              if (id !== "playlists") setOpenedPlaylistId(null);
+            }}
+            className={`h-9 cursor-pointer rounded-full border text-[12px] font-bold transition-colors ${
               subTab === id
-                ? "border-[#E07A5F] bg-[#F9E4B7] text-[#1F3A2B]"
-                : "border-[#E2D9CB] bg-[#F4ECE0] text-[#5C6F63] hover:text-[#1F3A2B]"
+                ? "border-[var(--accent-warm)] bg-[var(--bg-butter)] text-[var(--text-main)]"
+                : "border-[var(--border-warm)] bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
             }`}
           >
             {label}
@@ -183,19 +209,19 @@ export function MusicPanel({ playback, onStateChange }: Props) {
       </div>
 
       {err && (
-        <div role="alert" className="rounded-2xl border border-[#E07A5F] bg-[#F3C4AE]/40 p-2.5 text-[12px]">
+        <div role="alert" className="rounded-2xl border border-[var(--accent-warm)] bg-[var(--bg-peach)] px-3.5 py-2.5 text-[12px] font-semibold">
           {err}
         </div>
       )}
       {msg && (
-        <div className="rounded-2xl border border-[#3D7A5A]/40 bg-[#E6F0EA] px-3 py-1.5 text-[11px] font-medium text-[#1F3A2B]">
+        <div className="rounded-2xl border border-[#2E7D5B]/40 bg-[var(--bg-mint)] px-3.5 py-2 text-[12px] font-semibold">
           {msg}
         </div>
       )}
 
-      {/* Volume Pill */}
-      <div className="flex items-center justify-between rounded-full border border-[#E2D9CB] bg-[#F4ECE0] px-3.5 py-1.5">
-        <span className="text-[11px] font-medium text-[#5C6F63]">Volume</span>
+      {/* Volume + Shuffle Controls */}
+      <div className="flex items-center justify-between gap-2 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card)] px-3.5 py-1.5">
+        <span className="text-[11px] font-bold text-[var(--text-muted)]">Vol</span>
         <input
           type="range"
           min={0}
@@ -204,56 +230,75 @@ export function MusicPanel({ playback, onStateChange }: Props) {
           value={playback.volume}
           onChange={(e) => void handleVolume(Number(e.target.value))}
           aria-label="Volume"
-          className="w-48 accent-[#3D7A5A]"
+          className="flex-1 accent-[#2E7D5B]"
         />
+        <button
+          type="button"
+          onClick={() => void handleToggleShuffle()}
+          className={`h-8 cursor-pointer rounded-full px-3 text-[11px] font-bold ${
+            playback.shuffle
+              ? "bg-[var(--text-main)] text-[var(--bg-shell)]"
+              : "bg-[var(--bg-card-alt)] text-[var(--text-muted)]"
+          }`}
+        >
+          {playback.shuffle ? "Shuffle ON" : "Shuffle"}
+        </button>
       </div>
 
+      {/* LIST VIEW for Search Results */}
       {subTab === "discover" && (
-        <section className="grid grid-cols-2 gap-2">
+        <section className="space-y-2">
           {results.length === 0 ? (
-            <div className="col-span-2 rounded-3xl border border-dashed border-[#E2D9CB] bg-[#F4ECE0]/60 p-4 text-center text-[12px] text-[#5C6F63]">
-              Search any song above for ad-free official artist audio, download MP3s, or plant a playlist.
+            <div className="rounded-3xl border border-dashed border-[var(--border-warm)] bg-[var(--bg-card)] p-5 text-center text-[12px] font-medium text-[var(--text-muted)]">
+              Search any song above for ad-free official artist streaming, add to playlists, or download MP3s.
             </div>
           ) : (
             results.map((t) => (
               <div
                 key={t.id}
-                className="flex flex-col justify-between rounded-2xl border border-[#E2D9CB] bg-[#F4ECE0] p-2.5 shadow-2xs"
+                className="flex items-center gap-3 rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-card-alt)] p-2.5 shadow-2xs"
               >
-                <div>
-                  <div className="line-clamp-2 text-[12px] font-semibold text-[#1F3A2B]">
-                    {t.title}
-                  </div>
-                  <div className="mt-0.5 truncate text-[10px] text-[#5C6F63]">{t.artist}</div>
+                <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-[var(--bg-mint)]">
+                  {t.thumbnailUrl ? (
+                    <img
+                      src={t.thumbnailUrl}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-[14px]">♪</div>
+                  )}
                 </div>
-                <div className="mt-2.5 flex items-center justify-between gap-1">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-bold">{t.title}</div>
+                  <div className="truncate text-[11px] text-[var(--text-muted)]">{t.artist}</div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
                     disabled={busyId === t.id}
                     onClick={() => void handlePlayTrack(t)}
-                    className="cursor-pointer rounded-full bg-[#3D7A5A] px-2.5 py-1 text-[10px] font-semibold text-[#FBF7F0]"
+                    className="h-9 cursor-pointer rounded-full bg-[#2E7D5B] px-3.5 text-[11px] font-bold text-white"
                   >
                     {busyId === t.id ? "..." : "Play"}
                   </button>
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => void handleAddToPlaylist(t)}
-                      title="Save to active playlist"
-                      className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-[#E2D9CB] bg-[#FBF7F0] text-[11px] font-bold"
-                    >
-                      +
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === t.id}
-                      onClick={() => void handleDownload(t)}
-                      title="Download MP3 offline"
-                      className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-[#E2D9CB] bg-[#F9E4B7] text-[11px] font-bold"
-                    >
-                      ↓
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleAddToPlaylist(t)}
+                    title="Add to playlist"
+                    className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[var(--border-warm)] bg-[var(--bg-card)] text-[14px] font-bold"
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === t.id}
+                    onClick={() => void handleDownload(t)}
+                    title="Download MP3 offline"
+                    className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[var(--border-warm)] bg-[var(--bg-butter)] text-[14px] font-bold"
+                  >
+                    ↓
+                  </button>
                 </div>
               </div>
             ))
@@ -261,96 +306,185 @@ export function MusicPanel({ playback, onStateChange }: Props) {
         </section>
       )}
 
+      {/* PLAYLISTS: Openable Playlist Detail View */}
       {subTab === "playlists" && (
         <section className="space-y-2.5">
-          <div className="flex gap-1.5">
-            <input
-              type="text"
-              value={newPlaylistName}
-              onChange={(e) => setNewPlaylistName(e.target.value)}
-              placeholder="New playlist name..."
-              className="flex-1 rounded-full border border-[#E2D9CB] bg-[#F4ECE0] px-3 py-1.5 text-[12px] text-[#1F3A2B] placeholder-[#5C6F63]"
-            />
-            <button
-              type="button"
-              onClick={() => void handleCreatePlaylist()}
-              className="cursor-pointer rounded-full border border-dashed border-[#E07A5F] bg-[#F3C4AE]/40 px-3.5 py-1.5 text-[11px] font-semibold text-[#1F3A2B]"
-            >
-              + Plant
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            {playlists.map((pl) => {
-              const selected = activePlaylistId === pl.id;
-              return (
-                <div
-                  key={pl.id}
-                  onClick={() => setActivePlaylistId(pl.id)}
-                  className={`cursor-pointer rounded-2xl border p-2.5 transition-colors ${
-                    selected
-                      ? "border-[#E07A5F] bg-[#F9E4B7]/70"
-                      : "border-[#E2D9CB] bg-[#F4ECE0]"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-1">
-                    <div className="truncate text-[12px] font-semibold text-[#1F3A2B]">
-                      {pl.name}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleDeletePlaylist(pl.id);
-                      }}
-                      className="text-[11px] text-[#5C6F63] hover:text-[#1F3A2B]"
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <div className="mt-1 text-[10px] text-[#5C6F63]">
-                    {pl.tracks.length} {pl.tracks.length === 1 ? "track" : "tracks"}
-                  </div>
+          {openedPlaylist ? (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between rounded-2xl bg-[var(--bg-butter)] p-3">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    disabled={pl.tracks.length === 0}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void handlePlayPlaylist(pl.tracks);
-                    }}
-                    className="mt-2 cursor-pointer rounded-full bg-[#3D7A5A] px-3 py-0.5 text-[10px] font-semibold text-[#FBF7F0] disabled:opacity-40"
+                    onClick={() => setOpenedPlaylistId(null)}
+                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[var(--bg-card-alt)] font-bold"
+                  >
+                    ‹
+                  </button>
+                  <div>
+                    <div className="text-[14px] font-extrabold">{openedPlaylist.name}</div>
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      {openedPlaylist.tracks.length} tracks
+                    </div>
+                  </div>
+                </div>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    disabled={openedPlaylist.tracks.length === 0}
+                    onClick={() => void handlePlayPlaylist(openedPlaylist.tracks, false)}
+                    className="h-9 cursor-pointer rounded-full bg-[#2E7D5B] px-3.5 text-[11px] font-bold text-white disabled:opacity-40"
                   >
                     Play All
                   </button>
+                  <button
+                    type="button"
+                    disabled={openedPlaylist.tracks.length === 0}
+                    onClick={() => void handlePlayPlaylist(openedPlaylist.tracks, true)}
+                    className="h-9 cursor-pointer rounded-full bg-[var(--text-main)] px-3.5 text-[11px] font-bold text-[var(--bg-shell)] disabled:opacity-40"
+                  >
+                    Shuffle
+                  </button>
                 </div>
-              );
-            })}
-          </div>
+              </div>
+
+              {openedPlaylist.tracks.length === 0 ? (
+                <div className="rounded-3xl border border-dashed border-[var(--border-warm)] bg-[var(--bg-card)] p-4 text-center text-[12px] text-[var(--text-muted)]">
+                  Empty playlist. Search songs in Discover and click + to add them here!
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {openedPlaylist.tracks.map((t) => (
+                    <div
+                      key={t.id}
+                      className="flex items-center gap-2.5 rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-card-alt)] p-2"
+                    >
+                      <div className="h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-[var(--bg-mint)]">
+                        {t.thumbnailUrl ? (
+                          <img src={t.thumbnailUrl} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center">♪</div>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[12px] font-bold">{t.title}</div>
+                        <div className="truncate text-[10px] text-[var(--text-muted)]">{t.artist}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handlePlayTrack(t)}
+                        className="h-8 cursor-pointer rounded-full bg-[#2E7D5B] px-3 text-[11px] font-bold text-white"
+                      >
+                        Play
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleRemovePlaylistTrack(t.id)}
+                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[var(--bg-card)] text-[13px] font-bold"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="flex gap-2">
+                <div className="flex flex-1 items-center rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 py-1.5 focus-within:ring-2 focus-within:ring-[var(--accent-warm)]">
+                  <input
+                    type="text"
+                    value={newPlaylistName}
+                    onChange={(e) => setNewPlaylistName(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && void handleCreatePlaylist()}
+                    placeholder="New playlist name..."
+                    className="w-full bg-transparent text-[12px] font-medium"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCreatePlaylist()}
+                  className="h-10 cursor-pointer rounded-full border border-dashed border-[var(--accent-warm)] bg-[var(--bg-peach)] px-4 text-[12px] font-bold"
+                >
+                  + Plant
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {playlists.map((pl) => (
+                  <div
+                    key={pl.id}
+                    onClick={() => {
+                      setSelectedPlaylistId(pl.id);
+                      setOpenedPlaylistId(pl.id);
+                    }}
+                    className="flex cursor-pointer items-center justify-between rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-card-alt)] p-3 shadow-2xs transition-colors hover:bg-[var(--bg-butter)]/50"
+                  >
+                    <div className="min-w-0 flex-1 pr-2">
+                      <div className="truncate text-[13px] font-extrabold">{pl.name}</div>
+                      <div className="text-[11px] text-[var(--text-muted)]">
+                        {pl.tracks.length} {pl.tracks.length === 1 ? "track" : "tracks"} · Tap to open
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={pl.tracks.length === 0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handlePlayPlaylist(pl.tracks, true);
+                        }}
+                        className="h-9 cursor-pointer rounded-full bg-[var(--text-main)] px-3 text-[11px] font-bold text-[var(--bg-shell)] disabled:opacity-40"
+                      >
+                        Shuffle
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDeletePlaylist(pl.id);
+                        }}
+                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[var(--bg-card)] text-[14px] font-bold"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </section>
       )}
 
+      {/* LIST VIEW for Saved Offline Downloads */}
       {subTab === "downloads" && (
-        <section className="space-y-1.5">
+        <section className="space-y-2">
           {downloads.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-[#E2D9CB] bg-[#F4ECE0]/60 p-4 text-center text-[12px] text-[#5C6F63]">
+            <div className="rounded-3xl border border-dashed border-[var(--border-warm)] bg-[var(--bg-card)] p-5 text-center text-[12px] text-[var(--text-muted)]">
               No offline MP3s yet. Click ↓ on any search track to save it into Music/TreeMusic.
             </div>
           ) : (
             downloads.map((d) => (
               <div
                 key={d.id}
-                className="flex items-center justify-between rounded-2xl border border-[#E2D9CB] bg-[#F4ECE0] px-3 py-2"
+                className="flex items-center gap-3 rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-card-alt)] p-2.5"
               >
-                <div className="min-w-0 flex-1 pr-2">
-                  <div className="truncate text-[12px] font-semibold text-[#1F3A2B]">
-                    {d.title}
-                  </div>
-                  <div className="text-[10px] text-[#5C6F63]">{d.artist}</div>
+                <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-[var(--bg-mint)]">
+                  {d.thumbnailUrl ? (
+                    <img src={d.thumbnailUrl} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center">♪</div>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-bold">{d.title}</div>
+                  <div className="text-[11px] text-[var(--text-muted)]">{d.artist}</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => void handlePlayTrack(d)}
-                  className="cursor-pointer rounded-full bg-[#3D7A5A] px-3 py-1 text-[10px] font-semibold text-[#FBF7F0]"
+                  className="h-9 cursor-pointer rounded-full bg-[#2E7D5B] px-4 text-[12px] font-bold text-white"
                 >
                   Play
                 </button>
