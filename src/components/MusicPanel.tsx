@@ -5,11 +5,12 @@ import type { MusicPlaylist, PlaybackState, TrackResult } from "../types/ipc";
 interface Props {
   playback: PlaybackState;
   onStateChange: (next: PlaybackState) => void;
+  onOpenHome?: () => void;
 }
 
 type MusicTab = "discover" | "playlists" | "downloads";
 
-export function MusicPanel({ playback, onStateChange }: Props) {
+export function MusicPanel({ playback, onStateChange, onOpenHome }: Props) {
   const [subTab, setSubTab] = useState<MusicTab>("discover");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<TrackResult[]>([]);
@@ -73,6 +74,8 @@ export function MusicPanel({ playback, onStateChange }: Props) {
         thumbnailUrl: track.thumbnailUrl ?? null,
       });
       onStateChange(next);
+      setMsg(`Playing: ${track.title}`);
+      onOpenHome?.();
     } catch (e) {
       setErr(typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e));
     } finally {
@@ -135,6 +138,7 @@ export function MusicPanel({ playback, onStateChange }: Props) {
     try {
       const next = await invoke<PlaybackState>("playlist_play", { tracks, shuffle });
       onStateChange(next);
+      onOpenHome?.();
     } catch (e) {
       setErr(String(e));
     }
@@ -244,6 +248,52 @@ export function MusicPanel({ playback, onStateChange }: Props) {
           {playback.shuffle ? "Shuffle ON" : "Shuffle"}
         </button>
       </div>
+
+      {/* Live Now Playing Activity Banner */}
+      {playback.currentTrack && (
+        <div className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#2E7D5B]/40 bg-[var(--bg-mint)] px-3 py-2 shadow-2xs">
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className={`h-2.5 w-2.5 shrink-0 rounded-full bg-[#2E7D5B] ${
+                playback.status === "playing" ? "animate-pulse" : "opacity-50"
+              }`}
+            />
+            <div className="min-w-0">
+              <div className="truncate text-[12px] font-extrabold">
+                {playback.status === "playing" ? "Now Playing: " : "Paused: "}
+                {playback.currentTrack.title}
+              </div>
+              <div className="truncate text-[10px] font-semibold text-[var(--text-muted)]">
+                {playback.currentTrack.artist}
+              </div>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                void invoke<PlaybackState>(
+                  playback.status === "playing" ? "music_pause" : "music_resume",
+                )
+                  .then(onStateChange)
+                  .catch(() => {})
+              }
+              className="h-8 cursor-pointer rounded-full bg-[var(--text-main)] px-3 text-[11px] font-bold text-[var(--bg-shell)]"
+            >
+              {playback.status === "playing" ? "Pause" : "Resume"}
+            </button>
+            {onOpenHome && (
+              <button
+                type="button"
+                onClick={onOpenHome}
+                className="h-8 cursor-pointer rounded-full bg-[var(--bg-card-alt)] px-2.5 text-[11px] font-bold"
+              >
+                Home ›
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* LIST VIEW for Search Results */}
       {subTab === "discover" && (

@@ -429,7 +429,11 @@ export function App() {
           />
         )}
         {activeTab === "music" && (
-          <MusicPanel playback={playback} onStateChange={setPlayback} />
+          <MusicPanel
+            playback={playback}
+            onStateChange={setPlayback}
+            onOpenHome={() => setActiveTab("home")}
+          />
         )}
         {activeTab === "timer" && <TimerPanel />}
         {activeTab === "news" && <NewsPanel />}

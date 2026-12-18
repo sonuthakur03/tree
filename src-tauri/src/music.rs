@@ -4,7 +4,7 @@ use std::io::{BufReader, Read};
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -84,11 +84,23 @@ enum AudioCmd {
     SetApp(AppHandle),
 }
 
-/// Streaming 44.1kHz stereo signed 16-bit PCM source backed by an `ffmpeg` child stdout pipe.
+/// Streaming 44.1kHz stereo signed 16-bit PCM source backed by an `ffmpeg` child stdout pipe
+/// and a bounded feeder channel so the WASAPI audio callback never blocks on process startup.
 struct PcmPipeSource {
     child: Child,
-    reader: BufReader<ChildStdout>,
+    rx: mpsc::Receiver<Vec<f32>>,
+    current: Vec<f32>,
+    idx: usize,
     finished: bool,
+}
+
+fn bytes_to_f32_samples(bytes: &[u8]) -> Vec<f32> {
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    for pair in bytes.as_chunks::<2>().0 {
+        let sample = i16::from_le_bytes(*pair);
+        out.push(f32::from(sample) / 32768.0);
+    }
+    out
 }
 
 impl PcmPipeSource {
@@ -102,7 +114,7 @@ impl PcmPipeSource {
             "-reconnect_delay_max",
             "4",
             "-loglevel",
-            "quiet",
+            "error",
             "-i",
             stream_url,
             "-vn",
@@ -115,21 +127,82 @@ impl PcmPipeSource {
             "pipe:1",
         ])
         .stdin(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .stdout(Stdio::piped());
         apply_no_window(&mut cmd);
 
         let mut child = cmd
             .spawn()
             .map_err(|e| AppError::Media(format!("Failed to spawn ffmpeg streamer: {e}")))?;
-        let stdout = child
+        let mut stdout = child
             .stdout
             .take()
             .ok_or_else(|| AppError::Media("Failed to open ffmpeg stdout".to_string()))?;
 
+        // Pre-buffer initial PCM frames before handing off to rodio's real-time audio callback.
+        let mut first_buf = vec![0u8; 16_384];
+        let mut filled = 0usize;
+        while filled < 4096 {
+            match stdout.read(&mut first_buf[filled..]) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => filled += n,
+            }
+        }
+        // Align to even byte count (2 bytes per i16 sample).
+        filled -= filled % 2;
+
+        if filled == 0 {
+            let mut err_msg = String::new();
+            if let Some(mut stderr) = child.stderr.take() {
+                let _ = stderr.read_to_string(&mut err_msg);
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            let detail = if err_msg.trim().is_empty() {
+                "ffmpeg produced no audio samples".to_string()
+            } else {
+                err_msg.trim().to_string()
+            };
+            return Err(AppError::Media(detail));
+        }
+
+        let initial_samples = bytes_to_f32_samples(&first_buf[..filled]);
+        let (tx, rx) = mpsc::sync_channel::<Vec<f32>>(64);
+
+        std::thread::spawn(move || {
+            let mut buf = vec![0u8; 8192];
+            let mut carry: Option<u8> = None;
+            loop {
+                let start = if let Some(b) = carry.take() {
+                    buf[0] = b;
+                    1
+                } else {
+                    0
+                };
+                match stdout.read(&mut buf[start..]) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        let total = start + n;
+                        let usable = total - (total % 2);
+                        if total % 2 == 1 {
+                            carry = Some(buf[total - 1]);
+                        }
+                        if usable > 0 {
+                            let samples = bytes_to_f32_samples(&buf[..usable]);
+                            if tx.send(samples).is_err() {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
         Ok(Self {
             child,
-            reader: BufReader::with_capacity(64 * 1024, stdout),
+            rx,
+            current: initial_samples,
+            idx: 0,
             finished: false,
         })
     }
@@ -142,17 +215,22 @@ impl Iterator for PcmPipeSource {
         if self.finished {
             return None;
         }
-        let mut buf = [0u8; 2];
-        match self.reader.read_exact(&mut buf) {
-            Ok(()) => {
-                let sample = i16::from_le_bytes(buf);
-                Some(f32::from(sample) / 32768.0)
-            }
-            Err(_) => {
-                self.finished = true;
-                None
+        while self.idx >= self.current.len() {
+            match self.rx.recv() {
+                Ok(chunk) if !chunk.is_empty() => {
+                    self.current = chunk;
+                    self.idx = 0;
+                }
+                Ok(_) => {}
+                Err(_) => {
+                    self.finished = true;
+                    return None;
+                }
             }
         }
+        let sample = self.current[self.idx];
+        self.idx += 1;
+        Some(sample)
     }
 }
 
@@ -209,7 +287,7 @@ impl MusicController {
         let stream_cache_bg = Arc::clone(&stream_cache);
 
         std::thread::spawn(move || {
-            let stream_pair = OutputStream::try_default().ok();
+            let mut stream_pair = OutputStream::try_default().ok();
             let mut sink: Option<Sink> = None;
             let mut app_handle: Option<AppHandle> = None;
             let mut last_tick = Instant::now();
@@ -223,6 +301,10 @@ impl MusicController {
                         if let Some(old) = sink.take() {
                             old.stop();
                         }
+                        if stream_pair.is_none() {
+                            stream_pair = OutputStream::try_default().ok();
+                        }
+                        let mut started = false;
                         if let Some((_, ref handle)) = stream_pair {
                             if let Ok(new_sink) = Sink::try_new(handle) {
                                 new_sink.set_volume(vol.clamp(0.0, 1.0));
@@ -231,7 +313,17 @@ impl MusicController {
                                         new_sink.append(source);
                                         sink = Some(new_sink);
                                         last_tick = Instant::now();
+                                        started = true;
                                     }
+                                }
+                            }
+                        }
+                        if !started {
+                            if let Ok(mut g) = state_bg.lock() {
+                                g.status = PlaybackStatus::Stopped;
+                                g.position_secs = 0;
+                                if let Some(ref app) = app_handle {
+                                    let _ = app.emit("music-state", &*g);
                                 }
                             }
                         }
@@ -240,6 +332,10 @@ impl MusicController {
                         if let Some(old) = sink.take() {
                             old.stop();
                         }
+                        if stream_pair.is_none() {
+                            stream_pair = OutputStream::try_default().ok();
+                        }
+                        let mut started = false;
                         if let Some((_, ref handle)) = stream_pair {
                             if let Ok(new_sink) = Sink::try_new(handle) {
                                 new_sink.set_volume(vol.clamp(0.0, 1.0));
@@ -247,6 +343,16 @@ impl MusicController {
                                     new_sink.append(source);
                                     sink = Some(new_sink);
                                     last_tick = Instant::now();
+                                    started = true;
+                                }
+                            }
+                        }
+                        if !started {
+                            if let Ok(mut g) = state_bg.lock() {
+                                g.status = PlaybackStatus::Stopped;
+                                g.position_secs = 0;
+                                if let Some(ref app) = app_handle {
+                                    let _ = app.emit("music-state", &*g);
                                 }
                             }
                         }
