@@ -48,5 +48,5 @@
 - **`cargo fmt --check` (`task-735`):** **PASS** (exit `0`)
 - **`cargo clippy --all-targets -- -D warnings` (`task-735`):** **PASS** (`0` warnings)
 - **`cargo test` (`task-735`):** **PASS** (`21 passed; 0 failed` in `0.07s`, adding `music::tests::strips_windows_verbatim_unc_prefix`)
-- **Release Binary (`tree-sidebar.exe`, `task-808`):** **PASS** (`18,851,840` bytes built in `1m 04s` via `npm run tauri build -- --no-bundle`, after clearing `6,527,822` bytes of stale pre-Sprint-6 `.mp3` files from `music_cache`; launched cleanly as `PID 10168`)
+- **Release Binary (`tree-sidebar.exe`, `task-808`):** **PASS** (`18,851,840` bytes built in `1m 04s` via `npm run tauri build -- --no-bundle`, after clearing `6,527,822` bytes of stale pre-Sprint-6 `.mp3` files from `music_cache`; launched cleanly and verified running at `32.7 MB` Rust working set)
 - **Live Desktop / Browser Checks (`TC-10.1`–`TC-10.5`, plus prior live UI/OS/extension TCs):** **MANUAL VERIFICATION REQUIRED** — verify interactively via the rebuilt `tree-sidebar.exe` or `npm run tauri dev`.
