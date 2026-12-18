@@ -10,6 +10,14 @@ import { MusicPanel } from "./components/MusicPanel";
 import { NewsPanel } from "./components/NewsPanel";
 import { NotesPanel } from "./components/NotesPanel";
 import { TimerPanel } from "./components/TimerPanel";
+import {
+  currentHm,
+  loadAlarms,
+  playBellChime,
+  saveAlarms,
+  todayDateKey,
+  type AlarmItem,
+} from "./utils/chime";
 import type { AppSettings, DockEdge, FocusState, PlaybackState, WindowState } from "./types/ipc";
 
 type TabId = "home" | "timer" | "music" | "notes" | "news" | "ai" | "focus";
@@ -130,6 +138,7 @@ export function App() {
   });
   const [activeTab, setActiveTab] = useState<TabId>("home");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [ringingAlarm, setRingingAlarm] = useState<AlarmItem | null>(null);
   const [exiting, setExiting] = useState(false);
   const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
   const flushNoteRef = useRef<(() => Promise<void>) | null>(null);
@@ -149,11 +158,36 @@ export function App() {
     const unWin = listen<WindowState>("window-state-changed", (ev) => setWinState(ev.payload));
     const unFoc = listen<FocusState>("focus-state-changed", (ev) => setFocusState(ev.payload));
     const unMus = listen<PlaybackState>("music-state", (ev) => setPlayback(ev.payload));
+    const unTimDone = listen("timer-completed", () => {
+      playBellChime();
+    });
+
+    const alarmTimer = setInterval(() => {
+      const now = new Date();
+      const hm = currentHm(now);
+      const today = todayDateKey(now);
+      const alarms = loadAlarms();
+      let changed = false;
+      const nextAlarms = alarms.map((a) => {
+        if (a.enabled && a.time === hm && a.lastTriggeredDate !== today) {
+          changed = true;
+          playBellChime();
+          setRingingAlarm(a);
+          return { ...a, lastTriggeredDate: today };
+        }
+        return a;
+      });
+      if (changed) {
+        saveAlarms(nextAlarms);
+      }
+    }, 1000);
 
     return () => {
+      clearInterval(alarmTimer);
       unWin.then((f) => f());
       unFoc.then((f) => f());
       unMus.then((f) => f());
+      unTimDone.then((f) => f());
     };
   }, []);
 
@@ -403,6 +437,23 @@ export function App() {
 
       {/* Bento Workspace */}
       <main key={activeTab} className="panel-slide relative z-10 flex-1 overflow-y-auto px-4 pb-4">
+        {ringingAlarm && (
+          <div
+            role="alert"
+            className="mb-2.5 flex items-center justify-between gap-2 rounded-2xl border border-[var(--accent-warm)] bg-[var(--bg-peach)] px-3.5 py-2.5 text-[12px] font-bold"
+          >
+            <span>
+              ⏰ Alarm: {ringingAlarm.time} — {ringingAlarm.label || "Time's up!"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setRingingAlarm(null)}
+              className="h-8 shrink-0 cursor-pointer rounded-full bg-[var(--text-main)] px-3 text-[11px] font-bold text-[var(--bg-shell)]"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         {errorMsg && (
           <div
             role="alert"

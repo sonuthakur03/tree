@@ -9,6 +9,8 @@ import type {
   StockWatchItem,
 } from "../types/ipc";
 
+const QUICK_STOCKS = ["NPR=X", "GC=F", "BTC-USD", "NVDA", "AAPL", "TSLA"];
+
 const NEPAL_FEEDS: { title: string; url: string }[] = [
   { title: "Kathmandu Post", url: "https://kathmandupost.com/rss" },
   { title: "Onlinekhabar EN", url: "https://english.onlinekhabar.com/feed" },
@@ -162,6 +164,23 @@ export function NewsPanel() {
           >
             + Add
           </button>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {QUICK_STOCKS.filter((s) => !watchlist.some((w) => w.symbol === s)).map((sym) => (
+            <button
+              key={sym}
+              type="button"
+              onClick={() =>
+                void invoke("stocks_add_symbol", { symbol: sym })
+                  .then(() => refreshAll())
+                  .catch((e) => setErr(String(e)))
+              }
+              className="h-7 cursor-pointer rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-2.5 text-[10px] font-bold text-[var(--text-main)] hover:border-[#3D7A5A]"
+            >
+              + {sym}
+            </button>
+          ))}
         </div>
 
         {watchlist.length === 0 ? (
