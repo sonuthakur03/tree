@@ -9,6 +9,14 @@ import type {
   StockWatchItem,
 } from "../types/ipc";
 
+const NEPAL_FEEDS: { title: string; url: string }[] = [
+  { title: "Kathmandu Post", url: "https://kathmandupost.com/rss" },
+  { title: "Onlinekhabar EN", url: "https://english.onlinekhabar.com/feed" },
+  { title: "Nepali Times", url: "https://www.nepalitimes.com/feed/" },
+  { title: "Onlinekhabar NP", url: "https://www.onlinekhabar.com/feed" },
+  { title: "Setopati", url: "https://www.setopati.com/feed" },
+];
+
 export function NewsPanel() {
   const [feeds, setFeeds] = useState<RssFeed[]>([]);
   const [items, setItems] = useState<NewsItem[]>([]);
@@ -83,19 +91,28 @@ export function NewsPanel() {
     await refreshAll();
   }
 
+  async function loadNepalPack() {
+    setErr(null);
+    for (const f of NEPAL_FEEDS.slice(0, 3)) {
+      await invoke("news_add_feed", { url: f.url, title: f.title }).catch(() => {});
+    }
+    await refreshAll();
+  }
+
+  async function addQuickFeed(title: string, url: string) {
+    setErr(null);
+    await invoke("news_add_feed", { url, title }).catch(() => {});
+    await refreshAll();
+  }
+
   async function loadStarterPack() {
     setErr(null);
     await invoke("stocks_add_symbol", { symbol: "NVDA" }).catch(() => {});
     await invoke("stocks_add_symbol", { symbol: "AAPL" }).catch(() => {});
     await invoke("stocks_add_symbol", { symbol: "BTC-USD" }).catch(() => {});
-    await invoke("news_add_feed", {
-      url: "https://news.ycombinator.com/rss",
-      title: "Hacker News",
-    }).catch(() => {});
-    await invoke("news_add_feed", {
-      url: "https://feeds.bbci.co.uk/news/world/rss.xml",
-      title: "BBC World",
-    }).catch(() => {});
+    for (const f of NEPAL_FEEDS.slice(0, 3)) {
+      await invoke("news_add_feed", { url: f.url, title: f.title }).catch(() => {});
+    }
     await refreshAll();
   }
 
@@ -203,6 +220,32 @@ export function NewsPanel() {
 
       {/* RSS News Section */}
       <section className="space-y-2.5 rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-card)] p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+            Nepal News & RSS
+          </span>
+          <button
+            type="button"
+            onClick={() => void loadNepalPack()}
+            className="h-7 cursor-pointer rounded-full bg-[#3D7A5A] px-3 text-[11px] font-bold text-[#FBF7F0] hover:bg-[#2F6347]"
+          >
+            + Nepal Pack
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {NEPAL_FEEDS.filter((nf) => !feeds.some((f) => f.url === nf.url)).map((nf) => (
+            <button
+              key={nf.url}
+              type="button"
+              onClick={() => void addQuickFeed(nf.title, nf.url)}
+              className="h-7 cursor-pointer rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-2.5 text-[10px] font-bold text-[var(--text-main)] hover:border-[#3D7A5A]"
+            >
+              + {nf.title}
+            </button>
+          ))}
+        </div>
+
         <div className="flex gap-2">
           <input
             type="url"
