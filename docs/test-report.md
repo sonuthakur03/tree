@@ -1,5 +1,5 @@
 # Test Report (`docs/test-report.md`)
-**Owner:** `tara` (QA Engineer) | **Status:** Phases 0–6 + Sprint 6 Automated Build, Lint & Unit Tests PASS (`21/21` in `task-735`); Live GUI/Desktop/Browser Checks Pending Manual Verification & Executable Rebuild Pending App Exit
+**Owner:** `tara` (QA Engineer) | **Status:** Phases 0–6 + Sprint 6 Automated Build, Lint, Unit Tests (`21/21` in `task-735`) & Release Binary (`18,851,840` bytes in `task-808`) PASS; Live GUI/Desktop/Browser Checks Pending Manual Verification
 
 ## Test Execution Matrix
 | ID | Phase | Description | Status | Measured Output |
@@ -48,5 +48,5 @@
 - **`cargo fmt --check` (`task-735`):** **PASS** (exit `0`)
 - **`cargo clippy --all-targets -- -D warnings` (`task-735`):** **PASS** (`0` warnings)
 - **`cargo test` (`task-735`):** **PASS** (`21 passed; 0 failed` in `0.07s`, adding `music::tests::strips_windows_verbatim_unc_prefix`)
-- **Release Binary (`tree-sidebar.exe`):** Pending rebuild — an active `tree-sidebar.exe` (`PID 11176`) was running on the desktop, locking the output file until closed by the user.
+- **Release Binary (`tree-sidebar.exe`, `task-808`):** **PASS** (`18,851,840` bytes built in `1m 04s` via `npm run tauri build -- --no-bundle`, after clearing `6,527,822` bytes of stale pre-Sprint-6 `.mp3` files from `music_cache`; launched cleanly as `PID 10168`)
 - **Live Desktop / Browser Checks (`TC-10.1`–`TC-10.5`, plus prior live UI/OS/extension TCs):** **MANUAL VERIFICATION REQUIRED** — verify interactively via the rebuilt `tree-sidebar.exe` or `npm run tauri dev`.
