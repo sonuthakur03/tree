@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use quick_xml::events::Event;
@@ -366,6 +367,119 @@ pub async fn fetch_live_quote(
     parse_yahoo_chart_quote(&body, symbol)
 }
 
+/// Parses MeroLagani `LatestMarket.aspx` HTML table rows into a map keyed by uppercase NEPSE symbol.
+pub fn parse_merolagani_nepse_table(html: &str) -> HashMap<String, StockQuote> {
+    let mut map = HashMap::new();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+
+    let mut pos = 0usize;
+    while let Some(tr_start) = html[pos..].find("<tr") {
+        let row_from = pos + tr_start;
+        let Some(tr_end_rel) = html[row_from..].find("</tr>") else {
+            break;
+        };
+        let row = &html[row_from..row_from + tr_end_rel];
+        pos = row_from + tr_end_rel + 5;
+
+        if !row.contains("CompanyDetail.aspx?symbol=") {
+            continue;
+        }
+
+        // Extract all <td>...</td> inner text cells
+        let mut cells: Vec<String> = Vec::new();
+        let mut td_pos = 0usize;
+        while let Some(td_start) = row[td_pos..].find("<td") {
+            let cell_from = td_pos + td_start;
+            let Some(gt_rel) = row[cell_from..].find('>') else {
+                break;
+            };
+            let content_from = cell_from + gt_rel + 1;
+            let Some(td_end_rel) = row[content_from..].find("</td>") else {
+                break;
+            };
+            let raw_cell = &row[content_from..content_from + td_end_rel];
+            cells.push(strip_html_tags(raw_cell));
+            td_pos = content_from + td_end_rel + 5;
+        }
+
+        if cells.len() < 3 {
+            continue;
+        }
+        let sym = cells[0].trim().to_uppercase();
+        if sym.is_empty() {
+            continue;
+        }
+
+        let ltp_str = cells[1].replace(',', "");
+        let pct_str = cells[2].replace(',', "");
+        let Ok(price) = ltp_str.trim().parse::<f64>() else {
+            continue;
+        };
+        let change_pct = pct_str.trim().parse::<f64>().unwrap_or(0.0);
+        let denom = 1.0 + (change_pct / 100.0);
+        let prev_close = if denom.abs() > f64::EPSILON {
+            price / denom
+        } else {
+            price
+        };
+        let change_abs = price - prev_close;
+
+        // Extract optional full name from title='SYMBOL (Company Name)'
+        let name = row
+            .find("title='")
+            .and_then(|t_idx| {
+                let rest = &row[t_idx + 7..];
+                let end = rest.find('\'')?;
+                let title_str = &rest[..end];
+                let open = title_str.find('(')?;
+                let close = title_str.rfind(')')?;
+                if close > open + 1 {
+                    Some(title_str[open + 1..close].to_string())
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_else(|| sym.clone());
+
+        map.insert(
+            sym.clone(),
+            StockQuote {
+                symbol: sym,
+                name,
+                price,
+                change_abs,
+                change_pct,
+                currency: "NPR".to_string(),
+                updated_at_unix: now,
+            },
+        );
+    }
+
+    map
+}
+
+pub async fn fetch_merolagani_nepse_map(
+    client: &reqwest::Client,
+) -> Result<HashMap<String, StockQuote>, AppError> {
+    let resp = client
+        .get("https://merolagani.com/LatestMarket.aspx")
+        .header("User-Agent", BROWSER_UA)
+        .send()
+        .await
+        .map_err(|e| AppError::Network(e.to_string()))?;
+    if !resp.status().is_success() {
+        return Err(AppError::Network(format!("NEPSE HTTP {}", resp.status())));
+    }
+    let html = resp
+        .text()
+        .await
+        .map_err(|e| AppError::Network(e.to_string()))?;
+    Ok(parse_merolagani_nepse_table(&html))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -456,5 +570,23 @@ mod tests {
             items[0].summary.as_deref(),
             Some("Key highlights from Kathmandu.")
         );
+    }
+
+    #[test]
+    fn parses_merolagani_nepse_table_offline() {
+        let html = r#"
+        <table><tbody>
+          <tr class='increase-row'>
+            <td><a href='/CompanyDetail.aspx?symbol=NABIL' title='NABIL (Nabil Bank Limited)'>NABIL</a></td>
+            <td class='text-right'>1,052.00</td>
+            <td class='text-right'>1.25</td>
+          </tr>
+        </tbody></table>"#;
+        let map = parse_merolagani_nepse_table(html);
+        let q = map.get("NABIL").expect("NABIL parsed");
+        assert_eq!(q.name, "Nabil Bank Limited");
+        assert_eq!(q.currency, "NPR");
+        assert!((q.price - 1052.0).abs() < 1e-6);
+        assert!((q.change_pct - 1.25).abs() < 1e-6);
     }
 }

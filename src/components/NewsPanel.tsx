@@ -9,7 +9,16 @@ import type {
   StockWatchItem,
 } from "../types/ipc";
 
-const QUICK_STOCKS = ["NPR=X", "GC=F", "BTC-USD", "NVDA", "AAPL", "TSLA"];
+const QUICK_STOCKS = [
+  "NABIL.NP",
+  "NTC.NP",
+  "NLIC.NP",
+  "SHIVM.NP",
+  "NPR=X",
+  "GC=F",
+  "BTC-USD",
+  "NVDA",
+];
 
 const NEPAL_FEEDS: { title: string; url: string }[] = [
   { title: "Kathmandu Post", url: "https://kathmandupost.com/rss" },
@@ -154,7 +163,7 @@ export function NewsPanel() {
             value={stockInput}
             onChange={(e) => setStockInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void handleAddStock()}
-            placeholder="Symbol (NPR=X, GC=F, NVDA, BTC-USD)"
+            placeholder="Symbol (NABIL.NP, NTC.NP, NPR=X, BTC-USD)"
             className="h-9 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
           />
           <button

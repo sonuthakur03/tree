@@ -22,8 +22,9 @@ use crate::ai::{AiController, ChatMessage, OllamaStatus};
 use crate::db::{AppSettings, AppSettingsPatch, DbState, DockEdge, MusicPlaylist};
 use crate::error::AppError;
 use crate::feeds::{
-    fetch_live_quote, fetch_live_rss, validate_http_url, validate_stock_symbol, FeedError,
-    NewsFetchResult, RssFeed, StockWatchItem, StocksFetchResult,
+    fetch_live_quote, fetch_live_rss, fetch_merolagani_nepse_map, validate_http_url,
+    validate_stock_symbol, FeedError, NewsFetchResult, RssFeed, StockQuote, StockWatchItem,
+    StocksFetchResult,
 };
 use crate::focus::{
     capture_screen_png, is_protected_process, FocusConfig, FocusController, FocusRule,
@@ -382,9 +383,43 @@ async fn fetch_stocks(
     let mut quotes = Vec::new();
     let mut failed_symbols = Vec::new();
     let mut used_cache = false;
+    let mut nepse_map: Option<std::collections::HashMap<String, StockQuote>> = None;
 
     for sym in target_symbols {
-        match fetch_live_quote(&http, &sym).await {
+        let is_explicit_nepse = sym.ends_with(".NP");
+        let resolved: Result<StockQuote, AppError> = if is_explicit_nepse {
+            if nepse_map.is_none() {
+                if let Ok(m) = fetch_merolagani_nepse_map(&http).await {
+                    nepse_map = Some(m);
+                }
+            }
+            let base = sym.trim_end_matches(".NP");
+            nepse_map
+                .as_ref()
+                .and_then(|m| m.get(base).cloned())
+                .map(|mut q| {
+                    q.symbol = sym.clone();
+                    q
+                })
+                .ok_or_else(|| AppError::NotFound(format!("NEPSE symbol {sym} not found")))
+        } else {
+            match fetch_live_quote(&http, &sym).await {
+                Ok(q) => Ok(q),
+                Err(_) => {
+                    if nepse_map.is_none() {
+                        if let Ok(m) = fetch_merolagani_nepse_map(&http).await {
+                            nepse_map = Some(m);
+                        }
+                    }
+                    nepse_map
+                        .as_ref()
+                        .and_then(|m| m.get(sym.as_str()).cloned())
+                        .ok_or_else(|| AppError::Network(format!("Quote not found for {sym}")))
+                }
+            }
+        };
+
+        match resolved {
             Ok(q) => {
                 let _ = db.update_stock_quote(&q);
                 quotes.push(q);
