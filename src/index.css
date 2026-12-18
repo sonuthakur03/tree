@@ -2,6 +2,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  color-scheme: light;
   --bg-shell: #FBF9F5;
   --bg-card: #F3EFE7;
   --bg-card-alt: #FFFFFF;
@@ -17,6 +18,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --bg-shell: #101A16;
   --bg-card: #182620;
   --bg-card-alt: #20312A;

@@ -199,7 +199,6 @@ impl FocusController {
         let state_arc = Arc::clone(&self.state);
         tauri::async_runtime::spawn(async move {
             let mut interval = tokio::time::interval(std::time::Duration::from_secs(2));
-            let mut sys = System::new();
 
             loop {
                 interval.tick().await;
@@ -225,15 +224,20 @@ impl FocusController {
                     continue;
                 }
 
-                sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-                for proc_info in sys.processes().values() {
-                    let proc_name = proc_info.name().to_string_lossy().to_lowercase();
-                    // Process enforcement always treats `snapshot.apps` as blocked distractions so
-                    // URL Allowlist mode never terminates browsers or Windows host processes.
-                    if should_block_process(&proc_name, FocusModeType::Blocklist, &snapshot.apps) {
-                        let _ = proc_info.kill();
+                let apps = snapshot.apps;
+                let _ = tokio::task::spawn_blocking(move || {
+                    let mut sys = System::new();
+                    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+                    for proc_info in sys.processes().values() {
+                        let proc_name = proc_info.name().to_string_lossy().to_lowercase();
+                        // Process enforcement always treats `apps` as blocked distractions so
+                        // URL Allowlist mode never terminates browsers or Windows host processes.
+                        if should_block_process(&proc_name, FocusModeType::Blocklist, &apps) {
+                            let _ = proc_info.kill();
+                        }
                     }
-                }
+                })
+                .await;
             }
         });
     }
@@ -251,29 +255,74 @@ impl FocusController {
                 };
                 let state_ref = Arc::clone(&state_arc);
                 tokio::spawn(async move {
-                    let mut buf = [0u8; 1024];
-                    let Ok(n) = socket.read(&mut buf).await else {
+                    let mut buf = [0u8; 2048];
+                    let Ok(Ok(n)) = tokio::time::timeout(
+                        std::time::Duration::from_secs(2),
+                        socket.read(&mut buf),
+                    )
+                    .await
+                    else {
                         return;
                     };
                     let req = String::from_utf8_lossy(&buf[..n]);
                     let first_line = req.lines().next().unwrap_or("");
-                    let path = first_line.split_whitespace().nth(1).unwrap_or("/");
+                    let mut parts = first_line.split_whitespace();
+                    let method = parts.next().unwrap_or("");
+                    let path = parts.next().unwrap_or("/");
 
-                    let (status, body) = match path {
-                        "/health" => ("200 OK", r#"{"ok":true,"version":"0.1.0"}"#.to_string()),
-                        "/focus-state" => {
-                            let json = state_ref
-                                .lock()
-                                .ok()
-                                .and_then(|s| serde_json::to_string(&*s).ok())
-                                .unwrap_or_else(|| r#"{"active":false,"mode":"blocklist","apps":[],"domains":[],"endsAtUnix":null}"#.to_string());
-                            ("200 OK", json)
+                    let origin_header = req.lines().skip(1).find_map(|line| {
+                        let (k, v) = line.split_once(':')?;
+                        if k.trim().eq_ignore_ascii_case("origin") {
+                            Some(v.trim().to_string())
+                        } else {
+                            None
                         }
-                        _ => ("404 Not Found", r#"{"error":"not_found"}"#.to_string()),
+                    });
+
+                    let origin_allowed = match origin_header.as_deref() {
+                        None => true,
+                        Some(o)
+                            if o.starts_with("chrome-extension://")
+                                || o.starts_with("tauri://") =>
+                        {
+                            true
+                        }
+                        Some(_) => false,
                     };
 
+                    let (status, body) = if method != "GET" {
+                        (
+                            "405 Method Not Allowed",
+                            r#"{"error":"method_not_allowed"}"#.to_string(),
+                        )
+                    } else if !origin_allowed {
+                        (
+                            "403 Forbidden",
+                            r#"{"error":"forbidden_origin"}"#.to_string(),
+                        )
+                    } else {
+                        match path {
+                            "/health" => ("200 OK", r#"{"ok":true,"version":"0.1.0"}"#.to_string()),
+                            "/focus-state" => {
+                                let json = state_ref
+                                    .lock()
+                                    .ok()
+                                    .and_then(|s| serde_json::to_string(&*s).ok())
+                                    .unwrap_or_else(|| r#"{"active":false,"mode":"blocklist","apps":[],"domains":[],"endsAtUnix":null}"#.to_string());
+                                ("200 OK", json)
+                            }
+                            _ => ("404 Not Found", r#"{"error":"not_found"}"#.to_string()),
+                        }
+                    };
+
+                    let cors_line = match origin_header {
+                        Some(o) if origin_allowed => {
+                            format!("Access-Control-Allow-Origin: {o}\r\n")
+                        }
+                        _ => String::new(),
+                    };
                     let response = format!(
-                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n{cors_line}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
                         body.len()
                     );
                     let _ = socket.write_all(response.as_bytes()).await;
@@ -319,7 +368,11 @@ pub fn capture_screen_png(
     let canon_dir = fs::canonicalize(save_dir).map_err(|e| AppError::InvalidPath(e.to_string()))?;
 
     let now = unix_now()?;
-    let out_path = canon_dir.join(format!("tree_snap_{now}.png"));
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| AppError::Internal(e.to_string()))?
+        .as_millis();
+    let out_path = canon_dir.join(format!("tree_snap_{now_ms}.png"));
     if !out_path.starts_with(&canon_dir) {
         return Err(AppError::PathTraversal(
             "Screenshot path escaped target directory".to_string(),

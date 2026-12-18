@@ -41,21 +41,25 @@ export function AiPanel() {
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   async function initAi() {
-    const [st, settings] = await Promise.all([
-      invoke<OllamaStatus>("ai_health_check"),
-      invoke<AppSettings>("settings_get"),
-    ]);
-    setStatus(st);
-    const nextProvider = settings.aiProvider === "ollama" ? "ollama" : "gemini";
-    setProvider(nextProvider);
-    const keyPresent = Boolean(settings.geminiApiKey);
-    setHasKey(keyPresent);
-    if (settings.geminiApiKey) setApiKeyInput(settings.geminiApiKey);
-    if (nextProvider === "gemini" && !keyPresent) {
-      setShowSetup(true);
-    }
-    if (st.models.length > 0 && !st.models.includes(ollamaModel)) {
-      setOllamaModel(st.models[0]);
+    try {
+      const [st, settings] = await Promise.all([
+        invoke<OllamaStatus>("ai_health_check"),
+        invoke<AppSettings>("settings_get"),
+      ]);
+      setStatus(st);
+      const nextProvider = settings.aiProvider === "ollama" ? "ollama" : "gemini";
+      setProvider(nextProvider);
+      const keyPresent = Boolean(settings.geminiApiKey);
+      setHasKey(keyPresent);
+      if (settings.geminiApiKey) setApiKeyInput(settings.geminiApiKey);
+      if (nextProvider === "gemini" && !keyPresent) {
+        setShowSetup(true);
+      }
+      if (st.models.length > 0 && !st.models.includes(ollamaModel)) {
+        setOllamaModel(st.models[0]);
+      }
+    } catch {
+      // ignore initial offline check errors
     }
   }
 
@@ -138,6 +142,7 @@ export function AiPanel() {
     } catch (e) {
       setErr(String(e));
       setStreaming(false);
+      activeReqRef.current = null;
     }
   }
 
@@ -165,7 +170,7 @@ export function AiPanel() {
     provider === "gemini" ? customModel.trim() || geminiModel : ollamaModel;
 
   return (
-    <div className="flex h-full flex-col space-y-2.5">
+    <div className="flex h-full min-h-0 flex-col space-y-2.5">
       {/* Compact Header: Provider Switch + Setup Toggle + Clear */}
       <div className="flex items-center gap-1.5">
         <section
@@ -244,7 +249,7 @@ export function AiPanel() {
                   value={customModel}
                   onChange={(e) => setCustomModel(e.target.value)}
                   placeholder="Custom model ID..."
-                  className="h-9 min-w-0 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3 text-[11px] text-[var(--text-main)] placeholder:text-[var(--text-muted)]"
+                  className="h-9 min-w-0 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3 text-[11px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
                 />
               </div>
               <div className="flex gap-2">
@@ -253,7 +258,7 @@ export function AiPanel() {
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
                   placeholder="Paste AI Studio API key..."
-                  className="h-9 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)]"
+                  className="h-9 min-w-0 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
                 />
                 <button
                   type="button"
@@ -318,7 +323,7 @@ export function AiPanel() {
       )}
 
       {/* Conversational Chat Feed */}
-      <div className="flex-1 space-y-2.5 overflow-y-auto rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-card)] p-3.5">
+      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto rounded-3xl border border-[var(--border-warm)] bg-[var(--bg-card)] p-3.5">
         {messages.length === 0 ? (
           <div className="flex h-full flex-col justify-between gap-3 py-2">
             <div className="rounded-2xl bg-[var(--bg-card-alt)] p-3.5 text-center shadow-2xs">
@@ -360,7 +365,7 @@ export function AiPanel() {
                 <div key={idx} className="flex justify-start">
                   <div className="max-w-[92%] rounded-2xl rounded-bl-sm border border-[var(--border-warm)] bg-[var(--bg-card-alt)] p-3 text-[12px] text-[var(--text-main)] shadow-2xs">
                     <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-bold text-[var(--text-muted)]">
-                      <span className="text-[#3D7A5A]">Tree AI</span>
+                      <span className="text-[var(--accent-primary)]">Tree AI</span>
                       {m.content && (
                         <div className="flex items-center gap-1">
                           <button
@@ -370,14 +375,14 @@ export function AiPanel() {
                               setSavedToast("Copied reply");
                               setTimeout(() => setSavedToast(null), 1500);
                             }}
-                            className="h-6 cursor-pointer rounded-full px-2 text-[10px] font-bold hover:bg-[var(--bg-card)]"
+                            className="h-7 cursor-pointer rounded-full px-2.5 text-[10px] font-bold hover:bg-[var(--bg-card)]"
                           >
                             Copy
                           </button>
                           <button
                             type="button"
                             onClick={() => void saveReplyToNote(m.content)}
-                            className="h-6 cursor-pointer rounded-full px-2 text-[10px] font-bold text-[#3D7A5A] hover:bg-[#3D7A5A]/15"
+                            className="h-7 cursor-pointer rounded-full px-2.5 text-[10px] font-bold text-[var(--accent-primary)] hover:bg-[#3D7A5A]/15"
                           >
                             Save Note
                           </button>
@@ -404,7 +409,7 @@ export function AiPanel() {
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && void handleSend()}
           placeholder={provider === "gemini" ? "Ask Gemini..." : "Ask local Ollama..."}
-          className="flex-1 bg-transparent text-[12px] font-medium text-[var(--text-main)] placeholder:text-[var(--text-muted)]"
+          className="min-w-0 flex-1 bg-transparent text-[12px] font-medium text-[var(--text-main)] placeholder:text-[var(--text-muted)]"
         />
         {streaming ? (
           <button

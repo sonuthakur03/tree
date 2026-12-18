@@ -293,7 +293,18 @@ impl MusicController {
             let mut last_tick = Instant::now();
 
             loop {
-                match rx.recv_timeout(Duration::from_millis(250)) {
+                let is_playing_now = state_bg
+                    .lock()
+                    .map(|g| g.status == PlaybackStatus::Playing)
+                    .unwrap_or(false);
+
+                let recv_res = if is_playing_now {
+                    rx.recv_timeout(Duration::from_millis(250))
+                } else {
+                    rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected)
+                };
+
+                match recv_res {
                     Ok(AudioCmd::SetApp(h)) => {
                         app_handle = Some(h);
                     }
@@ -394,21 +405,42 @@ impl MusicController {
                             // Advance automatically to next track in queue
                             let maybe_next = pop_next_from_state(&state_bg);
                             if let Some((next_track, vol)) = maybe_next {
-                                let play_cmd = match next_track.kind {
-                                    TrackKind::Local => Some(AudioCmd::PlayLocal(
-                                        PathBuf::from(&next_track.source),
-                                        vol,
-                                    )),
-                                    TrackKind::Youtube => resolve_direct_audio_url_cached(
-                                        &next_track.source,
-                                        &stream_cache_bg,
-                                    )
-                                    .ok()
-                                    .map(|u| AudioCmd::PlayStreamUrl(u, vol)),
-                                };
-                                if let Some(cmd) = play_cmd {
-                                    let _ = tx_bg.send(cmd);
-                                    prefetch_next_track(&state_bg, &stream_cache_bg);
+                                match next_track.kind {
+                                    TrackKind::Local => {
+                                        let _ = tx_bg.send(AudioCmd::PlayLocal(
+                                            PathBuf::from(&next_track.source),
+                                            vol,
+                                        ));
+                                        prefetch_next_track(&state_bg, &stream_cache_bg);
+                                    }
+                                    TrackKind::Youtube => {
+                                        // Offload yt-dlp stream lookup so audio controls stay responsive
+                                        let cache_bg = Arc::clone(&stream_cache_bg);
+                                        let tx_worker = tx_bg.clone();
+                                        let state_worker = Arc::clone(&state_bg);
+                                        let app_worker = app_handle.clone();
+                                        let src_url = next_track.source;
+                                        std::thread::spawn(move || {
+                                            match resolve_direct_audio_url_cached(
+                                                &src_url, &cache_bg,
+                                            ) {
+                                                Ok(u) => {
+                                                    let _ = tx_worker
+                                                        .send(AudioCmd::PlayStreamUrl(u, vol));
+                                                    prefetch_next_track(&state_worker, &cache_bg);
+                                                }
+                                                Err(_) => {
+                                                    if let Ok(mut g) = state_worker.lock() {
+                                                        g.status = PlaybackStatus::Stopped;
+                                                        g.position_secs = 0;
+                                                        if let Some(ref app) = app_worker {
+                                                            let _ = app.emit("music-state", &*g);
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        });
+                                    }
                                 }
                             }
                             if let (Some(ref app), Ok(snap)) = (&app_handle, state_bg.lock()) {
@@ -652,7 +684,9 @@ impl MusicController {
             fisher_yates_shuffle(&mut tracks);
         }
         let mut iter = tracks.into_iter();
-        let first = iter.next().expect("non-empty playlist");
+        let Some(first) = iter.next() else {
+            return Err(AppError::Validation("Playlist has no tracks".to_string()));
+        };
         {
             let mut guard = self
                 .state
@@ -1144,5 +1178,24 @@ mod tests {
         assert_eq!(ranked.len(), 2);
         assert_eq!(ranked[0].id, "3");
         assert_eq!(ranked[0].artist, "Real Artist");
+    }
+
+    #[test]
+    fn handles_empty_playlist_shuffle_and_bracket_id() {
+        let ctrl = MusicController::new(std::env::temp_dir().join("tree_music_test_2"));
+        assert!(ctrl.play_playlist(Vec::new(), true).is_err());
+        let st = ctrl.queue_next().expect("empty queue ok");
+        assert_eq!(st.status, PlaybackStatus::Stopped);
+
+        let mut items = vec![1, 2, 3, 4, 5];
+        fisher_yates_shuffle(&mut items);
+        items.sort();
+        assert_eq!(items, vec![1, 2, 3, 4, 5]);
+
+        assert_eq!(
+            extract_bracket_yt_id("Lofi Beats [dQw4w9WgXcQ]"),
+            Some("dQw4w9WgXcQ")
+        );
+        assert_eq!(extract_bracket_yt_id("NoIdTrack"), None);
     }
 }

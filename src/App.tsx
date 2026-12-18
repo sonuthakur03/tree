@@ -354,9 +354,11 @@ export function App() {
         onPointerDown={(e) => void handleHeaderPointerDown(e)}
         className="relative z-10 flex shrink-0 cursor-move items-center justify-between px-4 pt-3.5 pb-2.5"
       >
-        <div className="flex items-baseline gap-2.5">
-          <span className="text-[22px] font-extrabold tracking-tight">tree</span>
-          <span className="text-[11px] font-semibold text-[var(--text-muted)]">{todayStr}</span>
+        <div className="flex min-w-0 items-baseline gap-2.5">
+          <span className="shrink-0 text-[22px] font-extrabold tracking-tight">tree</span>
+          <span className="min-w-0 truncate text-[11px] font-semibold text-[var(--text-muted)]">
+            {todayStr}
+          </span>
         </div>
 
         <div data-no-drag="true" className="flex items-center gap-1.5">
@@ -436,7 +438,12 @@ export function App() {
       </nav>
 
       {/* Bento Workspace */}
-      <main key={activeTab} className="panel-slide relative z-10 flex-1 overflow-y-auto px-4 pb-4">
+      <main
+        key={activeTab}
+        className={`panel-slide relative z-10 min-h-0 flex-1 px-4 pb-4 ${
+          activeTab === "ai" ? "overflow-hidden" : "overflow-y-auto"
+        }`}
+      >
         {ringingAlarm && (
           <div
             role="alert"
@@ -448,7 +455,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setRingingAlarm(null)}
-              className="h-8 shrink-0 cursor-pointer rounded-full bg-[var(--text-main)] px-3 text-[11px] font-bold text-[var(--bg-shell)]"
+              className="h-9 shrink-0 cursor-pointer rounded-full bg-[var(--text-main)] px-3.5 text-[11px] font-bold text-[var(--bg-shell)]"
             >
               Dismiss
             </button>

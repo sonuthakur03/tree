@@ -55,10 +55,25 @@ pub fn resolve_safe_note_path(root: &Path, target: &str) -> Result<PathBuf, AppE
         canon_root.join(candidate)
     };
 
-    // Canonicalize existing parent so new files are also checked against root.
+    // Check nearest existing ancestor against canon_root BEFORE creating any directories.
     let parent = full
         .parent()
         .ok_or_else(|| AppError::InvalidPath("Note path has no parent".to_string()))?;
+    let mut probe = parent;
+    while !probe.exists() {
+        probe = probe.parent().ok_or_else(|| {
+            AppError::PathTraversal(format!("Path escapes notes vault: {}", full.display()))
+        })?;
+    }
+    let canon_ancestor =
+        fs::canonicalize(probe).map_err(|e| AppError::InvalidPath(e.to_string()))?;
+    if !canon_ancestor.starts_with(&canon_root) {
+        return Err(AppError::PathTraversal(format!(
+            "Path escapes notes vault: {}",
+            full.display()
+        )));
+    }
+
     fs::create_dir_all(parent).map_err(|e| AppError::Io(e.to_string()))?;
     let canon_parent =
         fs::canonicalize(parent).map_err(|e| AppError::InvalidPath(e.to_string()))?;

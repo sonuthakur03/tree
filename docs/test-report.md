@@ -1,5 +1,5 @@
 # Test Report (`docs/test-report.md`)
-**Owner:** `tara` (QA Engineer) | **Status:** Phases 0–6 + Sprint 6 Automated Build, Lint, Unit Tests (`21/21` in `task-735`) & Release Binary (`18,851,840` bytes in `task-808`) PASS; Live GUI/Desktop/Browser Checks Pending Manual Verification
+**Owner:** `tara` (QA Engineer) | **Status:** Final Release Verified — Automated Build, Lint, Unit Tests (`25/25` in `task-1152`) & Release Binary (`18,992,128` bytes in `task-1152`) PASS; Live Interactive Checks Ready for Final Smoke Test
 
 ## Test Execution Matrix
 | ID | Phase | Description | Status | Measured Output |
@@ -32,6 +32,9 @@
 | `TC-10.3` | Sprint 6 | Windows MP3 download filepath fix (`strip_verbatim_prefix` removing `\\?\`, `--restrict-filenames`, `[id]` fallback scan) | **PASS (Automated 21/21) / MANUAL VERIFICATION REQUIRED (Live Download)** | `task-735`: `music::tests::strips_windows_verbatim_unc_prefix` passed (`21 passed; 0 failed`, `0.07s`). Live YouTube audio download into `Music/TreeMusic` without `"Download completed but file not found"` requires online desktop verification. |
 | `TC-10.4` | Sprint 6 | List-view Music UI, openable playlist track manager (`playlist_remove_track`), artwork thumbnails (`i.ytimg.com` CSP + `thumbnail_url` column), Bento hero card | **PASS (TS/Vite Build) / MANUAL VERIFICATION REQUIRED (Live Visual)** | `task-726`: `npm run build` (`tsc && vite build`) succeeded in `2.60s` (`dist/assets/index-BPokOA36.js` `301.74 kB`, `index-D0ot1Dva.css` `49.17 kB`). Thumbnail rendering and playlist drill-down require live UI check. |
 | `TC-10.5` | Sprint 6 | Dark mode (`app_settings.theme_mode` + `.dark` CSS vars across all 7 views), drifting ambient shapes (`shape-drift-*`), pill input focus & `h-9`+ button targets | **PASS (TS/Vite Build & Rust) / MANUAL VERIFICATION REQUIRED (Live Visual)** | `task-726` (`npm run build` `2.60s`) & `task-735` (`cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` `21/21` in `0.07s`). Visual contrast, animations, and clean pill focus require live window verification. |
+| `TC-11.1` | Final Release | Focus Mode Restrict (Blocklist) vs. Allow Only (Study) URL toggle + expanded `PROTECTED_PROCESSES` + `focus_save_rule` guard | **PASS (Automated 25/25) / MANUAL VERIFICATION REQUIRED (Live Extension)** | `task-1152`: `focus::tests::protects_processes_even_without_exe_suffix_and_media_helpers` & `25/25` tests pass (`0.03s`). Live Chrome/Brave MV3 allowlist enforcement requires browser test. |
+| `TC-11.2` | Final Release | Nepal RSS feeds (`CDATA` parsing + `User-Agent`), MeroLagani NEPSE quotes (`.NP` + fallback), `open_external_url` (Brave / `rundll32` fallback) | **PASS (Automated 25/25) / MANUAL VERIFICATION REQUIRED (Live Network/Browser)** | `task-1152`: `parses_cdata_nepal_rss_offline`, `parses_merolagani_nepse_table_offline`, and strict `validate_http_url` rejection tests pass (`25/25`, `0.03s`). Live Brave article launch requires desktop check. |
+| `TC-11.3` | Final Release | Clock-face Timer + Alarm with Web Audio bell chime (`chime.ts`), redesigned `AiPanel` (`min-h-0` scroll + UTF-8 byte buffer), and Grill Security/Perf hardening (`127.0.0.1:17321` Origin/GET guard, SSRF redirect policy, `notes.rs` pre-`create_dir_all` traversal check, `music.rs` idle `rx.recv()`) | **PASS (Automated 25/25 + Release Binary) / MANUAL VERIFICATION REQUIRED (Live UX)** | `task-1152`: `cargo fmt --check` exit `0`, `cargo clippy --all-targets -- -D warnings` `0` warnings, `cargo test` `25 passed; 0 failed` (`0.03s`), `npm run build` `2.35s`, `tree-sidebar.exe` `18,992,128` bytes (`1m 02s`). |
 
 ## Phase 0 Environment & Storage Measurements
 - **Install Run (`task-164`):** `winget` install completed in `11m0s` (exit code `0`).
@@ -43,10 +46,10 @@
   - `C:\Users\Acer\.ollama`: `0 MB` (`2535 bytes`, no LLM weights pulled yet)
   - `C:\Users\Acer\AppData\Local\Microsoft\WinGet\Packages` (`yt-dlp`, `FFmpeg`, `Deno`): `1301.87 MB`
 
-## Sprint 6 Automated Verification (`task-726` & `task-735`)
-- **`npm run build` (`tsc && vite build`, `task-726`):** **PASS** (`2.60s`; `dist/assets/index-BPokOA36.js` `301.74 kB`, `index-D0ot1Dva.css` `49.17 kB`)
-- **`cargo fmt --check` (`task-735`):** **PASS** (exit `0`)
-- **`cargo clippy --all-targets -- -D warnings` (`task-735`):** **PASS** (`0` warnings)
-- **`cargo test` (`task-735`):** **PASS** (`21 passed; 0 failed` in `0.07s`, adding `music::tests::strips_windows_verbatim_unc_prefix`)
-- **Release Binary (`tree-sidebar.exe`, `task-808`):** **PASS** (`18,851,840` bytes built in `1m 04s` via `npm run tauri build -- --no-bundle`, after clearing `6,527,822` bytes of stale pre-Sprint-6 `.mp3` files from `music_cache`; launched cleanly and verified running at `32.7 MB` Rust working set)
-- **Live Desktop / Browser Checks (`TC-10.1`–`TC-10.5`, plus prior live UI/OS/extension TCs):** **MANUAL VERIFICATION REQUIRED** — verify interactively via the rebuilt `tree-sidebar.exe` or `npm run tauri dev`.
+## Final Release Automated Verification (`task-1152`)
+- **`npm run build` (`tsc && vite build`, `task-1152`):** **PASS** (`2.35s`; `dist/assets/index-DO_03o7r.js` `319.38 kB`, `index-fzHi5lDB.css` `50.80 kB`)
+- **`cargo fmt --check` (`task-1152`):** **PASS** (exit `0`)
+- **`cargo clippy --all-targets -- -D warnings` (`task-1152`):** **PASS** (`0` warnings)
+- **`cargo test` (`task-1152`):** **PASS** (`25 passed; 0 failed` in `0.03s`)
+- **Release Binary (`tree-sidebar.exe`, `task-1152`):** **PASS** (`18,992,128` bytes built in `1m 02s` via `npm run tauri build -- --no-bundle`)
+- **Live Desktop / Browser Checks (`TC-10.1`–`TC-11.3`):** **MANUAL VERIFICATION REQUIRED** — verify interactively via the newly built `tree-sidebar.exe`.

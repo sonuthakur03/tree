@@ -104,6 +104,15 @@ export function NewsPanel() {
     await refreshAll();
   }
 
+  async function handleOpenArticle(url: string) {
+    try {
+      setErr(null);
+      await invoke("open_external_url", { url });
+    } catch (e) {
+      setErr(typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e));
+    }
+  }
+
   async function loadNepalPack() {
     setErr(null);
     for (const f of NEPAL_FEEDS.slice(0, 3)) {
@@ -164,7 +173,7 @@ export function NewsPanel() {
             onChange={(e) => setStockInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void handleAddStock()}
             placeholder="Symbol (NABIL.NP, NTC.NP, NPR=X, BTC-USD)"
-            className="h-9 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
+            className="h-9 min-w-0 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
           />
           <button
             type="button"
@@ -240,7 +249,7 @@ export function NewsPanel() {
                       pct === null || pct === undefined
                         ? "text-[var(--text-muted)]"
                         : pos
-                          ? "text-[#3D7A5A]"
+                          ? "text-[var(--accent-primary)]"
                           : "text-[#E07A5F]"
                     }`}
                   >
@@ -295,7 +304,7 @@ export function NewsPanel() {
             onChange={(e) => setFeedInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void handleAddFeed()}
             placeholder="RSS URL (https://...)"
-            className="h-9 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
+            className="h-9 min-w-0 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
           />
           <button
             type="button"
@@ -333,33 +342,47 @@ export function NewsPanel() {
           </p>
         ) : (
           <div className="space-y-2">
-            {items.slice(0, 24).map((item) => (
-              <div
-                key={item.id}
-                className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 py-2.5"
-              >
-                {item.link && /^https?:\/\//i.test(item.link) ? (
-                  <a
-                    href={item.link}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="block text-[12px] font-semibold text-[var(--text-main)] hover:text-[#E07A5F]"
-                  >
-                    {item.title}
-                  </a>
-                ) : (
+            {items.slice(0, 24).map((item) => {
+              const hasLink = Boolean(item.link && /^https?:\/\//i.test(item.link));
+              return hasLink ? (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => void handleOpenArticle(item.link)}
+                  className="block w-full cursor-pointer rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 py-2.5 text-left transition-colors hover:border-[var(--accent-warm)] hover:bg-[var(--bg-card)]"
+                >
                   <span className="block text-[12px] font-semibold text-[var(--text-main)]">
                     {item.title}
                   </span>
-                )}
-                {item.summary && (
-                  <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--text-muted)]">
-                    {item.summary}
-                  </p>
-                )}
-                <span className="text-[10px] font-bold text-[#3D7A5A]">{item.feedTitle}</span>
-              </div>
-            ))}
+                  {item.summary && (
+                    <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--text-muted)]">
+                      {item.summary}
+                    </p>
+                  )}
+                  <div className="mt-1 flex items-center justify-between text-[10px] font-bold">
+                    <span className="text-[var(--accent-primary)]">{item.feedTitle}</span>
+                    <span className="text-[var(--text-muted)]">Read in Brave ↗</span>
+                  </div>
+                </button>
+              ) : (
+                <div
+                  key={item.id}
+                  className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 py-2.5"
+                >
+                  <span className="block text-[12px] font-semibold text-[var(--text-main)]">
+                    {item.title}
+                  </span>
+                  {item.summary && (
+                    <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--text-muted)]">
+                      {item.summary}
+                    </p>
+                  )}
+                  <span className="text-[10px] font-bold text-[var(--accent-primary)]">
+                    {item.feedTitle}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

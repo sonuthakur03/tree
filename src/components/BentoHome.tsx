@@ -228,7 +228,8 @@ export function BentoHome({
               cy="60"
               r="50"
               fill="var(--bg-card-alt)"
-              stroke="#FAD2BB"
+              stroke="var(--accent-warm)"
+              strokeOpacity="0.25"
               strokeWidth="8"
             />
             <circle
@@ -236,7 +237,7 @@ export function BentoHome({
               cy="60"
               r="50"
               fill="none"
-              stroke="#E88D67"
+              stroke="var(--accent-warm)"
               strokeWidth="8"
               strokeLinecap="round"
               strokeDasharray={circumference}
@@ -250,7 +251,7 @@ export function BentoHome({
             <button
               type="button"
               onClick={() => void toggleTimer()}
-              className="mt-1 cursor-pointer rounded-full bg-[var(--text-main)] px-4 py-1 text-[11px] font-bold text-[var(--bg-shell)] hover:opacity-90"
+              className="mt-1 h-8 cursor-pointer rounded-full bg-[var(--text-main)] px-4 text-[11px] font-bold text-[var(--bg-shell)] hover:opacity-90"
             >
               {timer.status === "running" ? "Pause" : timer.status === "paused" ? "Resume" : "Start"}
             </button>
@@ -289,21 +290,25 @@ export function BentoHome({
 
         <div className="flex flex-col justify-between rounded-[24px] bg-[var(--bg-butter)] p-3.5 shadow-xs">
           <div className="text-[13px] font-extrabold">Focus & AI</div>
-          <div className="mt-2 space-y-2 text-[11px] font-bold text-[var(--text-muted)]">
+          <div className="mt-2 space-y-1.5 text-[11px] font-bold text-[var(--text-main)]">
             <button
               type="button"
               onClick={() => void toggleQuickFocus()}
-              className="flex w-full cursor-pointer items-center gap-2 text-left hover:text-[var(--text-main)]"
+              className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-full bg-[var(--bg-card-alt)]/75 px-3 text-left hover:bg-[var(--bg-card-alt)]"
             >
-              <span className="inline-block h-3.5 w-3.5 rounded border border-current" />
+              <span
+                className={`inline-block h-2.5 w-2.5 rounded-full ${
+                  focusState.active ? "bg-[var(--accent-warm)]" : "bg-[var(--accent-primary)]"
+                }`}
+              />
               <span>{focusState.active ? "Focus Active" : "Start Focus"}</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigate("ai")}
-              className="flex w-full cursor-pointer items-center gap-2 text-left hover:text-[var(--text-main)]"
+              className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-full bg-[var(--bg-card-alt)]/75 px-3 text-left hover:bg-[var(--bg-card-alt)]"
             >
-              <span className="inline-block h-3.5 w-3.5 rounded border border-current" />
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--accent-primary)]" />
               <span>Ask AI Assistant</span>
             </button>
           </div>
@@ -312,7 +317,7 @@ export function BentoHome({
 
       {/* Quick Note Pill Input (clean outer ring, zero inner box) */}
       <div className="flex items-center gap-2">
-        <div className="flex flex-1 items-center rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-4 py-1.5 shadow-2xs focus-within:ring-2 focus-within:ring-[var(--accent-warm)]">
+        <div className="flex min-w-0 flex-1 items-center rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-4 py-1.5 shadow-2xs focus-within:ring-2 focus-within:ring-[var(--accent-warm)]">
           <input
             type="text"
             value={quickNote}

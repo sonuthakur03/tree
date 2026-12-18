@@ -464,9 +464,18 @@ export function MusicPanel({ playback, onStateChange, onOpenHome }: Props) {
                 {playlists.map((pl) => (
                   <div
                     key={pl.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => {
                       setSelectedPlaylistId(pl.id);
                       setOpenedPlaylistId(pl.id);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedPlaylistId(pl.id);
+                        setOpenedPlaylistId(pl.id);
+                      }
                     }}
                     className="flex cursor-pointer items-center justify-between rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-card-alt)] p-3 shadow-2xs transition-colors hover:bg-[var(--bg-butter)]/50"
                   >

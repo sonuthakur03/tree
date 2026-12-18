@@ -524,3 +524,40 @@ Grounded directly in the security audit (`docs/security.md`) and implemented cod
 [13] Freedom, "Freedom Pricing & Plans," https://freedom.to/pricing `[TODO: add exact access date]`.  
 [14] Raycast, "Raycast Pricing," https://www.raycast.com/pricing `[TODO: add exact access date]`.  
 [15] `[TODO: Add peer-reviewed academic citation on local-first software, desktop memory efficiency, or digital distraction blocking if required by Tribhuvan University formatting guidelines]`.
+
+---
+
+## Final Release Section (Sprint 6 & Final Release Hardening — `task-1152`)
+
+Following the Sprint 5 baseline documented in Chapters I–VIII, **Tree (`0.1.0`)** completed Sprint 6 feature expansion and a full security/performance hardening pass prior to final release packaging. All earlier chapters above remain preserved as the Sprint 5 historical record; this section documents the verified final-release deltas and build metrics.
+
+### R.1 Final Feature & Hardening Deltas
+
+1. **Real-Time Audio Streaming, Queueing & Idle CPU Reduction (`src-tauri/src/music.rs`):**
+   - Added `PcmPipeSource` (`yt-dlp -g` → `ffmpeg` `s16le` PCM pipe) alongside `SearchCache` (`600 s`), `StreamCache` (`1,800 s`), `Lookahead=1` prefetching, `play_playlist` with `fisher_yates_shuffle`, and `strip_windows_verbatim_unc_prefix` (`\\?\` removal) for reliable `.mp3` downloads.
+   - Replaced continuous idle polling in the `rodio` background thread with blocking `rx.recv()` when playback is not active, reserving `rx.recv_timeout(Duration::from_millis(250))` strictly for active playback.
+2. **Focus Mode Allowlist, Expanded Process Guard & Loopback Origin Enforcement (`src-tauri/src/focus.rs`, `src/components/FocusPanel.tsx`, `extension/`):**
+   - Expanded `PROTECTED_PROCESSES` from 16 to **33** immutable Windows, WebView2, Tree, and media/AI helper executables (e.g., `sihost.exe`, `taskhostw.exe`, `runtimebroker.exe`, `yt-dlp.exe`, `ffmpeg.exe`, `deno.exe`).
+   - Added **Allow Only (`allowlist`)** vs. **Restrict (`blocklist`)** URL enforcement in `FocusPanel.tsx` and `extension/service-worker.js` (`isUrlBlocked`, `extension/manifest.json` scoped strictly to `["tabs", "alarms"]` and `http://127.0.0.1:17321/*`).
+   - Hardened `spawn_loopback_server` (`127.0.0.1:17321`) to reject non-`GET` requests (`405 Method Not Allowed`), enforce `Origin` validation (`None`, `chrome-extension://`, or `tauri://`, returning `403 Forbidden` otherwise), and emit scoped `Access-Control-Allow-Origin` headers rather than `*`.
+3. **Nepal RSS/NEPSE Feeds, Safe External Browser Launch & SSRF Redirect Guard (`src-tauri/src/feeds.rs`, `src-tauri/src/lib.rs`, `src/components/NewsPanel.tsx`):**
+   - Added `Event::CData` handling in `feeds.rs` and `parse_merolagani_nepse_table` for `.NP` equity quotes in `fetch_stocks` (with Yahoo Finance primary lookup and MeroLagani NEPSE fallback), paired with `QUICK_STOCKS` and `NEPAL_FEEDS` in `NewsPanel.tsx`.
+   - Added `open_external_url` (validating via `validate_http_url`, preferring Brave with `CREATE_NO_WINDOW`, and falling back to `rundll32.exe url.dll,FileProtocolHandler`) and a custom `reqwest::redirect::Policy` in `lib.rs` using `is_private_or_loopback_host` (max 5 redirects, blocking redirects to `localhost`, loopback, private, link-local, or unspecified IP addresses).
+4. **Timer Alarms, AI Stream Buffering & Notes Traversal Hardening (`src/components/TimerPanel.tsx`, `src-tauri/src/ai.rs`, `src/components/AiPanel.tsx`, `src-tauri/src/notes.rs`):**
+   - Added a Clock/Alarm view in `TimerPanel.tsx` with Web Audio bell chimes (`src/utils/chime.ts`).
+   - Hardened `ai.rs` with `validate_gemini_model` (1–64 ASCII alphanumeric/`.`/`-`/`_` characters) and `raw_buf: Vec<u8>` UTF-8 byte buffering across Ollama `resp.chunk()` reads before newline splitting, paired with `AiPanel.tsx` collapsible model/key setup and scroll refinements.
+   - Hardened `notes.rs` (`resolve_safe_note_path`) with a pre-`create_dir_all` nearest-existing-ancestor canonicalization check against `canon_root`.
+
+### R.2 Verified Final Release Build & Test Metrics (`task-1152`)
+
+All automated checks passed on the final release codebase (`docs/test-report.md`, `task-1152`):
+
+| Verification Gate | Command | Measured Result |
+|---|---|---|
+| **Frontend Build** | `npm run build` (`tsc && vite build`) | **PASS** in **`2.35 s`** (`dist/assets/index-DO_03o7r.js` `319.38 kB`, `index-fzHi5lDB.css` `50.80 kB`) |
+| **Rust Formatting** | `cargo fmt --manifest-path src-tauri/Cargo.toml --check` | **PASS** (exit `0`) |
+| **Rust Linting** | `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` | **PASS** (`0` warnings) |
+| **Offline Unit Suite** | `cargo test --manifest-path src-tauri/Cargo.toml` | **PASS** (**`25 passed; 0 failed`** in **`0.03 s`**) |
+| **Release Binary** | `npm run tauri build -- --no-bundle` | **PASS** (`tree-sidebar.exe`, **`18,992,128` bytes**, **`1m 02s`** release compile) |
+
+Live interactive desktop and browser checks (`TC-10.1`–`TC-11.3` in `docs/test-report.md`) remain **MANUAL VERIFICATION REQUIRED** via `tree-sidebar.exe` and the unpacked `extension/` in Chrome/Brave.

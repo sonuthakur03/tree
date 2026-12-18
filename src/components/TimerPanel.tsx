@@ -220,7 +220,7 @@ export function TimerPanel() {
                     cy="110"
                     r={radius}
                     fill="none"
-                    stroke={state.mode === "stopwatch" ? "#3D7A5A" : "#E07A5F"}
+                    stroke={state.mode === "stopwatch" ? "var(--accent-primary)" : "var(--accent-warm)"}
                     strokeWidth="7"
                     strokeLinecap="round"
                     strokeDasharray={circumference}
@@ -235,7 +235,7 @@ export function TimerPanel() {
                     y1="110"
                     x2="110"
                     y2="34"
-                    stroke={state.mode === "stopwatch" ? "#3D7A5A" : "#E07A5F"}
+                    stroke={state.mode === "stopwatch" ? "var(--accent-primary)" : "var(--accent-warm)"}
                     strokeWidth="2.5"
                     strokeLinecap="round"
                     opacity="0.7"
@@ -244,7 +244,7 @@ export function TimerPanel() {
                     cx="110"
                     cy="34"
                     r="4"
-                    fill={state.mode === "stopwatch" ? "#3D7A5A" : "#E07A5F"}
+                    fill={state.mode === "stopwatch" ? "var(--accent-primary)" : "var(--accent-warm)"}
                   />
                 </g>
               </svg>
@@ -369,7 +369,7 @@ export function TimerPanel() {
                     <span className="truncate font-semibold">
                       {s.label ?? s.mode.replace(/_/g, " ")}
                     </span>
-                    <span className="tabular-nums font-bold text-[#3D7A5A]">
+                    <span className="tabular-nums font-bold text-[var(--accent-primary)]">
                       {formatDuration(s.actualSecs)}
                     </span>
                   </div>

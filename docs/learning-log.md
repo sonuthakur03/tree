@@ -202,3 +202,48 @@
    - **A:** Headers keep credentials out of URLs that end up in proxy/access logs and error strings while remaining encrypted over HTTPS. On fallback, Ollama receives `keep_alive: "2m"` (unloading weights after 2 minutes idle) and `num_ctx: 2048` (capping KV-cache memory) so local inference fits low-RAM machines.
 3. **Q: How do SQLite playlists remain consistent when deleted, and how does `download_track_permanently` integrate with playback?**
    - **A:** `PRAGMA foreign_keys = ON` activates `REFERENCES music_playlists(id) ON DELETE CASCADE` on `music_playlist_tracks`, so deleting a playlist cascades cleanly to all child tracks. `download_track_permanently` runs `yt-dlp` (`CREATE_NO_WINDOW`) in `spawn_blocking` to save a local `.mp3` and returns a `TrackKind::Local` `TrackResult` that plays directly from disk via `rodio` even when offline.
+
+---
+
+## Final Release Grill & Hardening
+
+### 1. What Was Built
+- **Non-Blocking Audio Streaming & Idle CPU Reduction (`src-tauri/src/music.rs`):**
+  - `PcmPipeSource` decouples `ffmpeg` stdout PCM decoding from `rodio`'s real-time WASAPI callback using a bounded `mpsc::sync_channel::<Vec<f32>>(64)` and initial frame pre-buffering (`4096` bytes).
+  - The background audio loop checks `is_playing_now` and blocks on `rx.recv()` when idle/paused instead of polling `rx.recv_timeout(250ms)`.
+- **Safe External Browser Launch & SSRF Redirect Guard (`src-tauri/src/lib.rs`):**
+  - `open_external_url` validates `http(s)` URLs (`validate_http_url`), checks standard Brave install paths (`brave.exe`) with `rundll32.exe` fallback, and passes typed `Command::arg`/`args` with `CREATE_NO_WINDOW` (`0x0800_0000`) and null stdio.
+  - The shared `reqwest::Client` enforces `reqwest::redirect::Policy::custom` (max 5 hops, rejecting redirects to `is_private_or_loopback_host`).
+- **Loopback IPC & Process Monitor Hardening (`src-tauri/src/focus.rs`):**
+  - `spawn_loopback_server` (`127.0.0.1:17321`) wraps `socket.read` in a 2-second `tokio::time::timeout`, rejects non-`GET` methods (`405`), and restricts `Origin` headers to `None`, `chrome-extension://`, or `tauri://` (`403` otherwise, echoing `Access-Control-Allow-Origin` only for allowed origins).
+  - `sysinfo::System::refresh_processes` runs inside `tokio::task::spawn_blocking` so process enumeration never blocks the async executor.
+- **UTF-8-Safe NDJSON Buffering (`src-tauri/src/ai.rs`):**
+  - `stream_chat` accumulates incoming HTTP chunks in `raw_buf: Vec<u8>` and drains complete `\n`-delimited lines before calling `String::from_utf8_lossy`.
+- **Pre-Creation Vault Traversal Guard (`src-tauri/src/notes.rs`):**
+  - `resolve_safe_note_path` walks `probe` up to the nearest existing ancestor, canonicalizes it, and verifies `canon_ancestor.starts_with(&canon_root)` **before** calling `fs::create_dir_all(parent)`.
+- **Tailwind v4 Class-Based Dark Mode (`src/index.css`):**
+  - Added `@custom-variant dark (&:where(.dark, .dark *));` and `color-scheme: light` (`:root`) / `color-scheme: dark` (`.dark`) alongside theme CSS variables.
+
+### 2. Core Concepts
+- **Decoupling Real-Time Audio Callbacks & Eliminating Idle Wakeups (`music.rs`):**
+  - Audio callbacks cannot block on `ffmpeg` process startup or pipe I/O without causing buffer underruns/glitches. Pre-buffering in `PcmPipeSource::spawn` and feeding `Iterator::next` via `sync_channel(64)` isolates I/O jitter onto a dedicated reader thread. Meanwhile, switching from `recv_timeout(250ms)` to `rx.recv()` when not playing eliminates 4 wakeups/sec so the audio thread sleeps at 0% CPU when idle.
+- **Command Injection & SSRF Defense-in-Depth (`lib.rs`, `focus.rs`):**
+  - Passing URLs as discrete OS arguments (`Command::arg(&clean)`) with `CREATE_NO_WINDOW` avoids `cmd.exe` shell parsing and console flashes. On outbound HTTP, validating the initial URL is insufficient if a public server returns a `302` to `127.0.0.1` or a private subnet; `redirect::Policy::custom` closes that SSRF gap on every redirect hop. On the inbound `127.0.0.1:17321` server, `GET`-only + `Origin` allowlisting + a 2s read timeout prevent arbitrary web pages from probing or holding open local sockets.
+- **Byte-Level Line Framing vs. Chunk-Level UTF-8 (`ai.rs`) & Pre-Create Canonicalization (`notes.rs`):**
+  - Calling `from_utf8_lossy` on each raw `resp.chunk()` can split a 2–4 byte UTF-8 character across chunk boundaries and insert `U+FFFD` replacement characters; buffering `Vec<u8>` until `b'\n'` guarantees complete UTF-8 sequences per JSON line. In `notes.rs`, checking the nearest existing ancestor before `create_dir_all` prevents an attacker-supplied absolute path from creating empty directories outside the vault prior to the post-creation `starts_with` check.
+- **Tailwind v4 `@custom-variant dark` + `color-scheme` (`src/index.css`):**
+  - Tailwind v4 defaults `dark:` to `prefers-color-scheme`; `@custom-variant dark (&:where(.dark, .dark *));` binds `dark:` utilities to the `.dark` class toggled by the app, while `color-scheme: light/dark` aligns native WebView2 scrollbars and form controls.
+
+### 3. Mistakes to Avoid
+- **Calling `fs::create_dir_all(parent)` before checking vault containment:** Even if a later `canonicalize(parent).starts_with(&canon_root)` rejects the path, `create_dir_all` would have already mutated the filesystem outside the vault.
+- **Converting HTTP stream chunks to `String` before `\n` framing:** Multi-byte UTF-8 characters (emoji, accented text, CJK) split across TCP/HTTP frames corrupt into `` unless buffered as `Vec<u8>` first.
+- **Relying only on initial URL validation against SSRF:** Without a `reqwest::redirect::Policy`, an external URL can redirect (`301`/`302`) to `http://127.0.0.1:...` or internal metadata/LAN IPs.
+- **Using `rx.recv_timeout` unconditionally in a background audio thread:** Polling every 250 ms even when `Stopped` or `Paused` wastes CPU wakeups and battery on a sidebar meant to stay lightweight.
+
+### 4. Likely Viva Questions & Concise Answers
+1. **Q: Why does `resolve_safe_note_path` walk up to the nearest existing ancestor before calling `fs::create_dir_all`?**
+   - **A:** `fs::canonicalize` fails on paths that don't exist yet, so if you call `create_dir_all(parent)` first and then canonicalize, an absolute path outside the vault would create directories on disk before being rejected. Walking up to the nearest existing ancestor and checking `canon_ancestor.starts_with(&canon_root)` blocks any out-of-vault write before creating a single directory.
+2. **Q: Why does `ai.rs` buffer `Vec<u8>` instead of `String` when reading Ollama's NDJSON stream, and why does `music.rs` use `PcmPipeSource` with a `sync_channel`?**
+   - **A:** In `ai.rs`, HTTP chunks can split a multi-byte UTF-8 character in half, so buffering raw bytes until `b'\n'` ensures `String::from_utf8_lossy` only decodes complete lines. In `music.rs`, `PcmPipeSource` pre-buffers initial PCM bytes and reads from a bounded `sync_channel(64)` so `rodio`'s real-time WASAPI callback never stalls on `ffmpeg` startup or pipe I/O.
+3. **Q: How does `focus.rs` protect `127.0.0.1:17321` from malicious websites in the user's browser?**
+   - **A:** Besides binding strictly to loopback `127.0.0.1`, the server enforces a 2-second `socket.read` timeout (preventing slowloris-style socket exhaustion), rejects any non-`GET` method with `405`, and rejects any `Origin` header not starting with `chrome-extension://` or `tauri://` with `403`, echoing `Access-Control-Allow-Origin` only for allowed origins.

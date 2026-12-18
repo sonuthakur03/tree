@@ -15,7 +15,7 @@ async function syncFocusState() {
       focusState = await resp.json();
     }
   } catch {
-    focusState = { active: false, mode: "blocklist", domains: [], endsAtUnix: null };
+    // Keep last known state across transient local socket hiccups
   }
 }
 
@@ -43,18 +43,43 @@ async function checkTab(tabId, url) {
   await syncFocusState();
   if (isUrlBlocked(url)) {
     const target = `${BLOCKED_PAGE}?url=${encodeURIComponent(url)}`;
-    await chrome.tabs.update(tabId, { url: target });
+    try {
+      await chrome.tabs.update(tabId, { url: target });
+    } catch {
+      // Tab may have closed before update
+    }
+  }
+}
+
+async function enforceOpenTabs() {
+  await syncFocusState();
+  if (!focusState.active) return;
+  try {
+    const tabs = await chrome.tabs.query({});
+    for (const tab of tabs) {
+      if (tab.id && tab.url && isUrlBlocked(tab.url)) {
+        const target = `${BLOCKED_PAGE}?url=${encodeURIComponent(tab.url)}`;
+        await chrome.tabs.update(tab.id, { url: target }).catch(() => {});
+      }
+    }
+  } catch {
+    // Ignore tab query errors
   }
 }
 
 chrome.runtime.onInstalled.addListener(async () => {
-  await chrome.alarms.create("tree-focus-poll", { periodInMinutes: 0.1 });
-  await syncFocusState();
+  await chrome.alarms.create("tree-focus-poll", { periodInMinutes: 0.5 });
+  await enforceOpenTabs();
+});
+
+chrome.runtime.onStartup.addListener(async () => {
+  await chrome.alarms.create("tree-focus-poll", { periodInMinutes: 0.5 });
+  await enforceOpenTabs();
 });
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === "tree-focus-poll") {
-    await syncFocusState();
+    await enforceOpenTabs();
   }
 });
 
@@ -65,8 +90,12 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
 });
 
 chrome.tabs.onActivated.addListener(async (activeInfo) => {
-  const tab = await chrome.tabs.get(activeInfo.tabId);
-  if (tab && tab.url) {
-    await checkTab(activeInfo.tabId, tab.url);
+  try {
+    const tab = await chrome.tabs.get(activeInfo.tabId);
+    if (tab && tab.url) {
+      await checkTab(activeInfo.tabId, tab.url);
+    }
+  } catch {
+    // Tab may have closed before activation check
   }
 });

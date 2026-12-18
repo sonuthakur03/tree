@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use quick_xml::events::Event;
 use quick_xml::Reader;
@@ -77,9 +77,26 @@ pub struct StocksFetchResult {
 
 pub fn validate_http_url(url: &str) -> Result<String, AppError> {
     let trimmed = url.trim();
-    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+    let rest = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+        .ok_or_else(|| {
+            AppError::Validation("URL must start with http:// or https://".to_string())
+        })?;
+
+    let host_part = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if host_part.is_empty()
+        || trimmed.chars().any(|c| {
+            c.is_control()
+                || c.is_whitespace()
+                || matches!(
+                    c,
+                    '"' | '\'' | '\\' | '<' | '>' | '`' | '$' | '|' | ';' | '^'
+                )
+        })
+    {
         return Err(AppError::Validation(
-            "Feed URL must start with http:// or https://".to_string(),
+            "URL contains invalid characters or missing host".to_string(),
         ));
     }
     Ok(trimmed.to_string())
@@ -332,6 +349,7 @@ pub async fn fetch_live_rss(
     let resp = client
         .get(url)
         .header("User-Agent", BROWSER_UA)
+        .timeout(Duration::from_secs(10))
         .send()
         .await
         .map_err(|e| AppError::Network(e.to_string()))?;
@@ -354,6 +372,7 @@ pub async fn fetch_live_quote(
     let resp = client
         .get(&url)
         .header("User-Agent", BROWSER_UA)
+        .timeout(Duration::from_secs(10))
         .send()
         .await
         .map_err(|e| AppError::Network(e.to_string()))?;
@@ -418,7 +437,11 @@ pub fn parse_merolagani_nepse_table(html: &str) -> HashMap<String, StockQuote> {
         let Ok(price) = ltp_str.trim().parse::<f64>() else {
             continue;
         };
-        let change_pct = pct_str.trim().parse::<f64>().unwrap_or(0.0);
+        if !price.is_finite() {
+            continue;
+        }
+        let raw_pct = pct_str.trim().parse::<f64>().unwrap_or(0.0);
+        let change_pct = if raw_pct.is_finite() { raw_pct } else { 0.0 };
         let denom = 1.0 + (change_pct / 100.0);
         let prev_close = if denom.abs() > f64::EPSILON {
             price / denom
@@ -467,6 +490,7 @@ pub async fn fetch_merolagani_nepse_map(
     let resp = client
         .get("https://merolagani.com/LatestMarket.aspx")
         .header("User-Agent", BROWSER_UA)
+        .timeout(Duration::from_secs(10))
         .send()
         .await
         .map_err(|e| AppError::Network(e.to_string()))?;
@@ -543,6 +567,10 @@ mod tests {
     fn validates_feed_urls_and_stock_symbols() {
         assert!(validate_http_url("https://news.ycombinator.com/rss").is_ok());
         assert!(validate_http_url("file:///etc/passwd").is_err());
+        assert!(validate_http_url("javascript:alert(1)").is_err());
+        assert!(validate_http_url("https://example.com/a b").is_err());
+        assert!(validate_http_url("https://example.com/\"bad\"").is_err());
+        assert!(validate_http_url("https://").is_err());
         assert_eq!(validate_stock_symbol(" nvda ").unwrap(), "NVDA");
         assert_eq!(validate_stock_symbol("npr=x").unwrap(), "NPR=X");
         assert_eq!(validate_stock_symbol("gc=f").unwrap(), "GC=F");
@@ -588,5 +616,8 @@ mod tests {
         assert_eq!(q.currency, "NPR");
         assert!((q.price - 1052.0).abs() < 1e-6);
         assert!((q.change_pct - 1.25).abs() < 1e-6);
+
+        let bad_html = r#"<table><tbody><tr class='increase-row'><td><a href='/CompanyDetail.aspx?symbol=BAD'>BAD</a></td><td>NaN</td><td>0</td></tr></tbody></table>"#;
+        assert!(parse_merolagani_nepse_table(bad_html).is_empty());
     }
 }

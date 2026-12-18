@@ -661,14 +661,69 @@ fn focus_delete_rule(db: State<'_, DbState>, id: i64) -> Result<(), AppError> {
 }
 
 #[tauri::command]
-fn capture_region_screenshot(
+async fn capture_region_screenshot(
     app: AppHandle,
     db: State<'_, DbState>,
     save_dir: Option<String>,
     region: Option<ScreenRegion>,
 ) -> Result<ScreenshotResult, AppError> {
     let root = resolve_screenshot_root(&app, &db, save_dir)?;
-    capture_screen_png(&root, region)
+    tokio::task::spawn_blocking(move || capture_screen_png(&root, region))
+        .await
+        .map_err(|e| AppError::Screenshot(e.to_string()))?
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), AppError> {
+    let clean = validate_http_url(&url)?;
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        use std::process::{Command, Stdio};
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        let candidates = [
+            std::env::var_os("ProgramFiles").map(|p| {
+                PathBuf::from(p).join("BraveSoftware/Brave-Browser/Application/brave.exe")
+            }),
+            std::env::var_os("ProgramFiles(x86)").map(|p| {
+                PathBuf::from(p).join("BraveSoftware/Brave-Browser/Application/brave.exe")
+            }),
+            std::env::var_os("LocalAppData").map(|p| {
+                PathBuf::from(p).join("BraveSoftware/Brave-Browser/Application/brave.exe")
+            }),
+        ];
+
+        for path in candidates.into_iter().flatten() {
+            if path.is_file() {
+                let mut cmd = Command::new(path);
+                cmd.arg(&clean)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .creation_flags(CREATE_NO_WINDOW);
+                if cmd.spawn().is_ok() {
+                    return Ok(());
+                }
+            }
+        }
+
+        let mut fallback = Command::new("rundll32.exe");
+        fallback
+            .args(["url.dll,FileProtocolHandler", &clean])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW);
+        fallback
+            .spawn()
+            .map_err(|e| AppError::Io(format!("Failed to open browser: {e}")))?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = clean;
+    }
+    Ok(())
 }
 
 // --- Phase 6: Local Ollama AI ---
@@ -757,7 +812,13 @@ fn setup_tray(app: &AppHandle) -> Result<(), AppError> {
                     }
                 }
             }
-            "quit" => app.exit(0),
+            "quit" => {
+                let music = app.state::<MusicController>();
+                let focus = app.state::<FocusController>();
+                let _ = music.stop();
+                let _ = focus.stop();
+                app.exit(0);
+            }
             _ => {}
         })
         .build(app)
@@ -766,15 +827,50 @@ fn setup_tray(app: &AppHandle) -> Result<(), AppError> {
     Ok(())
 }
 
+fn is_private_or_loopback_host(host: &str) -> bool {
+    let h = host.trim_matches(['[', ']']).to_lowercase();
+    if h == "localhost" || h == "::1" {
+        return true;
+    }
+    if let Ok(ip) = h.parse::<std::net::IpAddr>() {
+        return match ip {
+            std::net::IpAddr::V4(v4) => {
+                v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified()
+            }
+            std::net::IpAddr::V6(v6) => v6.is_loopback() || v6.is_unspecified(),
+        };
+    }
+    false
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let http_client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
+    let redirect_policy = reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= 5 {
+            return attempt.stop();
+        }
+        if let Some(host) = attempt.url().host_str() {
+            if is_private_or_loopback_host(host) {
+                return attempt.error("Blocked redirect to private/loopback host");
+            }
+        }
+        attempt.follow()
+    });
+
+    let http_client = match reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(5))
+        .redirect(redirect_policy)
         .user_agent("TreeSidebar/0.1")
         .build()
-        .expect("failed to build reqwest client");
+    {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("failed to build reqwest client: {e}");
+            return;
+        }
+    };
 
-    tauri::Builder::default()
+    if let Err(e) = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -905,10 +1001,13 @@ pub fn run() {
             focus_save_rule,
             focus_delete_rule,
             capture_region_screenshot,
+            open_external_url,
             ai_health_check,
             ai_chat_stream,
             ai_chat_cancel,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Tree tauri application");
+    {
+        eprintln!("error while running Tree tauri application: {e}");
+    }
 }

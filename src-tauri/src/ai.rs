@@ -76,7 +76,12 @@ impl AiController {
 
     pub async fn health_check(&self, client: &reqwest::Client) -> OllamaStatus {
         let url = format!("{OLLAMA_ENDPOINT}/api/tags");
-        match client.get(&url).send().await {
+        match client
+            .get(&url)
+            .timeout(std::time::Duration::from_secs(3))
+            .send()
+            .await
+        {
             Ok(resp) if resp.status().is_success() => {
                 let body = resp.text().await.unwrap_or_default();
                 let models = parse_ollama_tags(&body);
@@ -112,7 +117,9 @@ impl AiController {
 
         let (tx, mut rx) = watch::channel(false);
         if let Ok(mut map) = self.cancels.lock() {
-            map.insert(request_id.clone(), tx);
+            if let Some(prev) = map.insert(request_id.clone(), tx) {
+                let _ = prev.send(true);
+            }
         }
 
         let cancels_ref = Arc::clone(&self.cancels);
@@ -209,7 +216,7 @@ impl AiController {
             };
 
             let mut resp = resp;
-            let mut buffer = String::new();
+            let mut raw_buf: Vec<u8> = Vec::new();
 
             loop {
                 if *rx.borrow() {
@@ -222,10 +229,10 @@ impl AiController {
                     chunk = resp.chunk() => {
                         match chunk {
                             Ok(Some(bytes)) => {
-                                buffer.push_str(&String::from_utf8_lossy(&bytes));
-                                while let Some(pos) = buffer.find('\n') {
-                                    let line = buffer[..pos].trim().to_string();
-                                    buffer.drain(..=pos);
+                                raw_buf.extend_from_slice(&bytes);
+                                while let Some(pos) = raw_buf.iter().position(|&b| b == b'\n') {
+                                    let line_bytes: Vec<u8> = raw_buf.drain(..=pos).collect();
+                                    let line = String::from_utf8_lossy(&line_bytes).trim().to_string();
                                     if line.is_empty() { continue; }
                                     if let Some(ev) = parse_ollama_stream_line(&req_id_clone, &line) {
                                         let is_done = ev.done;
@@ -261,13 +268,27 @@ impl AiController {
     }
 }
 
+fn validate_gemini_model(model: &str) -> Result<&str, String> {
+    let trimmed = model.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 64
+        || !trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    {
+        return Err("Invalid Gemini model ID".to_string());
+    }
+    Ok(trimmed)
+}
+
 async fn call_gemini_once(
     client: &reqwest::Client,
     api_key: &str,
     model: &str,
     messages: &[ChatMessage],
 ) -> Result<String, String> {
-    let url = format!("{GEMINI_API_BASE}/{model}:generateContent");
+    let safe_model = validate_gemini_model(model)?;
+    let url = format!("{GEMINI_API_BASE}/{safe_model}:generateContent");
     let contents: Vec<serde_json::Value> = messages
         .iter()
         .filter(|m| m.role != ChatRole::System)
@@ -282,6 +303,7 @@ async fn call_gemini_once(
     let resp = client
         .post(&url)
         .header("x-goog-api-key", api_key)
+        .timeout(std::time::Duration::from_secs(30))
         .json(&serde_json::json!({ "contents": contents }))
         .send()
         .await
@@ -364,5 +386,11 @@ mod tests {
         }"#;
         let text = parse_gemini_response(sample).expect("valid gemini response");
         assert_eq!(text, "Here is a concise study summary.");
+        assert!(parse_gemini_response("{}").is_none());
+        assert!(validate_gemini_model("gemini-2.5-flash").is_ok());
+        assert!(validate_gemini_model("../bad?key=1").is_err());
+
+        let ctrl = AiController::new();
+        assert!(ctrl.cancel("missing-id").is_ok());
     }
 }
