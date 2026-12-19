@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -142,6 +142,9 @@ export function App() {
   const [exiting, setExiting] = useState(false);
   const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
   const flushNoteRef = useRef<(() => Promise<void>) | null>(null);
+  const registerFlush = useCallback((fn: (() => Promise<void>) | null) => {
+    flushNoteRef.current = fn;
+  }, []);
 
   useEffect(() => {
     invoke<WindowState>("window_get_state").then(setWinState).catch(() => {});
@@ -480,11 +483,7 @@ export function App() {
           />
         )}
         {activeTab === "notes" && (
-          <NotesPanel
-            registerFlush={(fn) => {
-              flushNoteRef.current = fn;
-            }}
-          />
+          <NotesPanel registerFlush={registerFlush} />
         )}
         {activeTab === "music" && (
           <MusicPanel

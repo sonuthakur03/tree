@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { FocusState, NoteMeta, PlaybackState, TimerState } from "../types/ipc";
+import type { FocusState, NoteClipEvent, NoteMeta, PlaybackState, TimerState } from "../types/ipc";
 
 interface Props {
   playback: PlaybackState;
@@ -48,8 +48,12 @@ export function BentoHome({
       .catch(() => {});
 
     const unTick = listen<TimerState>("timer-tick", (ev) => setTimer(ev.payload));
+    const unClip = listen<NoteClipEvent>("notes-clip-saved", (ev) => {
+      if (ev.payload.preview) setLatestNote(ev.payload.preview);
+    });
     return () => {
       unTick.then((f) => f());
+      unClip.then((f) => f());
     };
   }, []);
 
@@ -93,11 +97,17 @@ export function BentoHome({
   async function handleQuickNote() {
     const clean = quickNote.trim();
     if (!clean) return;
-    await invoke("notes_append_clip", { text: clean, sourceHint: "Quick Bento" });
-    setLatestNote(clean);
-    setQuickNote("");
-    setToast("Saved to inbox.md");
-    setTimeout(() => setToast(null), 2200);
+    try {
+      await invoke("notes_append_clip", { text: clean, sourceHint: "Quick Bento" });
+      setLatestNote(clean);
+      setQuickNote("");
+      setToast("Saved to inbox.md");
+      setTimeout(() => setToast(null), 2200);
+    } catch (e) {
+      const msg = typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e);
+      setToast(`Save failed: ${msg}`);
+      setTimeout(() => setToast(null), 3500);
+    }
   }
 
   async function toggleQuickFocus() {

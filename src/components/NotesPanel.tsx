@@ -7,42 +7,68 @@ interface Props {
   registerFlush?: (fn: (() => Promise<void>) | null) => void;
 }
 
+function errMsg(e: unknown): string {
+  if (typeof e === "object" && e && "message" in e) {
+    return String((e as { message: string }).message);
+  }
+  return String(e);
+}
+
+function sanitizeNoteTitle(raw: string): string {
+  return raw
+    .trim()
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, "-")
+    .replace(/\.\.+/g, ".")
+    .replace(/^[.\s]+|[.\s]+$/g, "");
+}
+
 export function NotesPanel({ registerFlush }: Props) {
   const [notes, setNotes] = useState<NoteMeta[]>([]);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [content, setContent] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [vaultDir, setVaultDir] = useState("");
+  const [resolvedVaultPath, setResolvedVaultPath] = useState("");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const latestRef = useRef({ path: selectedPath, content, dirty });
   latestRef.current = { path: selectedPath, content, dirty };
 
-  async function loadNotes() {
+  async function loadNotes(autoSelect = true) {
     try {
       setErr(null);
-      const [list, settings] = await Promise.all([
+      const [list, settings, activeDir] = await Promise.all([
         invoke<NoteMeta[]>("notes_list", {}),
         invoke<AppSettings>("settings_get"),
+        invoke<string>("notes_get_vault_path").catch(() => ""),
       ]);
       setNotes(list);
       setVaultDir(settings.notesVaultDir ?? "");
-      if (list.length > 0 && !selectedPath) {
+      if (activeDir) setResolvedVaultPath(activeDir);
+
+      const curPath = latestRef.current.path;
+      const curDirty = latestRef.current.dirty;
+      if (autoSelect && list.length > 0 && !curPath) {
         setSelectedPath(list[0].path);
         const body = await invoke<string>("notes_read", { path: list[0].path });
         setContent(body);
+        setDirty(false);
+      } else if (curPath && !curDirty && list.some((n) => n.path === curPath)) {
+        const body = await invoke<string>("notes_read", { path: curPath });
+        setContent(body);
       }
     } catch (e) {
-      setErr(typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e));
+      setErr(errMsg(e));
     }
   }
 
   useEffect(() => {
-    void loadNotes();
+    void loadNotes(true);
     const unlisten = listen<NoteClipEvent>("notes-clip-saved", (ev) => {
       setStatusMsg(`Clipped: "${ev.payload.preview}"`);
-      void loadNotes();
+      void loadNotes(true);
     });
     return () => {
       unlisten.then((f) => f());
@@ -60,7 +86,7 @@ export function NotesPanel({ registerFlush }: Props) {
     registerFlush(flushFn);
     return () => {
       registerFlush(null);
-      void flushFn();
+      void flushFn().catch(() => {});
     };
   }, [registerFlush]);
 
@@ -72,7 +98,9 @@ export function NotesPanel({ registerFlush }: Props) {
           setDirty(false);
           setStatusMsg("Auto-saved");
         })
-        .catch(() => {});
+        .catch((e) => {
+          setErr(`Auto-save failed: ${errMsg(e)}`);
+        });
     }, 1200);
     return () => clearTimeout(timer);
   }, [selectedPath, content, dirty]);
@@ -88,7 +116,7 @@ export function NotesPanel({ registerFlush }: Props) {
       setContent(body);
       setDirty(false);
     } catch (e) {
-      setErr(String(e));
+      setErr(errMsg(e));
     }
   }
 
@@ -96,57 +124,83 @@ export function NotesPanel({ registerFlush }: Props) {
     if (!selectedPath) return;
     try {
       setErr(null);
+      setSaving(true);
       await invoke<NoteMeta>("notes_write", { path: selectedPath, content });
       setDirty(false);
       setStatusMsg("Saved locally");
-      await loadNotes();
+      await loadNotes(false);
     } catch (e) {
-      setErr(typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e));
+      setErr(`Save failed: ${errMsg(e)}`);
+    } finally {
+      setSaving(false);
     }
   }
 
   async function handleCreate() {
-    const clean = newTitle.trim();
-    if (!clean) return;
-    const filename = clean.endsWith(".md") ? clean : `${clean}.md`;
+    const clean = sanitizeNoteTitle(newTitle);
+    if (!clean) {
+      if (newTitle.trim()) {
+        setErr("Note title contains only invalid filename characters.");
+      }
+      return;
+    }
+    const filename = clean.toLowerCase().endsWith(".md") ? clean : `${clean}.md`;
+    const body = `# ${newTitle.trim()}\n\n`;
     try {
       setErr(null);
       const meta = await invoke<NoteMeta>("notes_write", {
         path: filename,
-        content: `# ${clean}\n\n`,
+        content: body,
       });
       setNewTitle("");
       setSelectedPath(meta.path);
-      setContent(`# ${clean}\n\n`);
-      await loadNotes();
+      setContent(body);
+      setDirty(false);
+      setStatusMsg(`Created ${meta.title}.md`);
+      await loadNotes(false);
     } catch (e) {
-      setErr(typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e));
+      setErr(`Create failed: ${errMsg(e)}`);
     }
   }
 
   async function handleDelete(path: string) {
     try {
+      setErr(null);
       await invoke("notes_delete", { path });
       if (selectedPath === path) {
         setSelectedPath(null);
         setContent("");
+        setDirty(false);
       }
-      await loadNotes();
+      await loadNotes(false);
     } catch (e) {
-      setErr(String(e));
+      setErr(errMsg(e));
     }
   }
 
   async function handleSaveVaultDir() {
     try {
+      setErr(null);
+      const cleaned = vaultDir.trim().replace(/^"+|"+$/g, "");
       await invoke("settings_update", {
-        patch: { notesVaultDir: vaultDir.trim() || null },
+        patch: { notesVaultDir: cleaned || null },
       });
       setSelectedPath(null);
+      setContent("");
+      setDirty(false);
       setStatusMsg("Notes folder updated");
-      await loadNotes();
+      await loadNotes(true);
     } catch (e) {
-      setErr(String(e));
+      setErr(errMsg(e));
+    }
+  }
+
+  async function handleOpenFolder() {
+    try {
+      setErr(null);
+      await invoke("notes_open_folder");
+    } catch (e) {
+      setErr(errMsg(e));
     }
   }
 
@@ -172,18 +226,34 @@ export function NotesPanel({ registerFlush }: Props) {
             type="text"
             value={vaultDir}
             onChange={(e) => setVaultDir(e.target.value)}
-            placeholder="Default: Documents/TreeNotes"
+            placeholder={resolvedVaultPath || "Default: Documents/TreeNotes"}
             aria-label="Notes folder path"
-            className="h-9 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
+            className="h-9 min-w-0 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
           />
           <button
             type="button"
             onClick={() => void handleSaveVaultDir()}
-            className="h-9 shrink-0 cursor-pointer rounded-full bg-[#E8C574] px-4 text-[12px] font-bold text-[#172B24] transition-transform hover:brightness-95 active:scale-95"
+            className="h-9 shrink-0 cursor-pointer rounded-full bg-[#E8C574] px-3.5 text-[12px] font-bold text-[#172B24] transition-transform hover:brightness-95 active:scale-95"
           >
             Set Dir
           </button>
         </div>
+
+        {resolvedVaultPath && (
+          <div className="flex items-center justify-between gap-2 px-1 text-[10px] text-[var(--text-muted)]">
+            <span className="min-w-0 truncate" title={resolvedVaultPath}>
+              Saving to: <strong className="text-[var(--text-main)]">{resolvedVaultPath}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleOpenFolder()}
+              className="h-7 shrink-0 cursor-pointer rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-2.5 text-[10px] font-bold text-[var(--text-main)] hover:border-[#3D7A5A]"
+            >
+              Open
+            </button>
+          </div>
+        )}
+
         <div className="flex gap-2">
           <input
             type="text"
@@ -191,7 +261,7 @@ export function NotesPanel({ registerFlush }: Props) {
             onChange={(e) => setNewTitle(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void handleCreate()}
             placeholder="New note title..."
-            className="h-9 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
+            className="h-9 min-w-0 flex-1 rounded-full border border-[var(--border-warm)] bg-[var(--bg-card-alt)] px-3.5 text-[12px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[#3D7A5A] focus:outline-none"
           />
           <button
             type="button"
@@ -206,7 +276,8 @@ export function NotesPanel({ registerFlush }: Props) {
       <section className="rounded-[24px] border border-[var(--border-warm)] bg-[var(--bg-card)] p-3.5 shadow-xs">
         {notes.length === 0 ? (
           <p className="p-2 text-center text-[12px] font-medium text-[var(--text-muted)]">
-            Copy text anywhere and press <kbd className="font-bold text-[var(--text-main)]">Ctrl+Shift+S</kbd> to save it here.
+            Create a note above, or copy text (<kbd className="font-bold text-[var(--text-main)]">Ctrl+C</kbd>) and press{" "}
+            <kbd className="font-bold text-[var(--text-main)]">Ctrl+Shift+S</kbd> to save it here.
           </p>
         ) : (
           <div className="grid max-h-36 grid-cols-2 gap-2 overflow-y-auto pr-0.5">
@@ -222,7 +293,7 @@ export function NotesPanel({ registerFlush }: Props) {
                 <button
                   type="button"
                   onClick={() => void openNote(n.path)}
-                  className="min-h-8 flex-1 cursor-pointer truncate text-left"
+                  className="min-h-8 min-w-0 flex-1 cursor-pointer truncate text-left"
                 >
                   {n.title}.md
                 </button>
@@ -253,10 +324,11 @@ export function NotesPanel({ registerFlush }: Props) {
           />
           <button
             type="button"
+            disabled={saving}
             onClick={() => void handleSave()}
-            className="h-9 w-full cursor-pointer rounded-full bg-[#3D7A5A] text-[12px] font-bold text-[#FBF7F0] transition-transform hover:bg-[#2F6347] active:scale-[0.99]"
+            className="h-9 w-full cursor-pointer rounded-full bg-[#3D7A5A] text-[12px] font-bold text-[#FBF7F0] transition-transform hover:bg-[#2F6347] active:scale-[0.99] disabled:opacity-60"
           >
-            Save Note
+            {saving ? "Saving..." : dirty ? "Save Note *" : "Save Note"}
           </button>
         </section>
       )}

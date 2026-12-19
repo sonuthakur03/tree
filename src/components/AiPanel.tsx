@@ -155,15 +155,21 @@ export function AiPanel() {
   }
 
   async function saveReplyToNote(text: string) {
-    await invoke("notes_append_clip", {
-      text,
-      sourceHint:
-        provider === "gemini"
-          ? `Gemini (${customModel.trim() || geminiModel})`
-          : `Ollama (${ollamaModel})`,
-    });
-    setSavedToast("Saved reply to inbox.md");
-    setTimeout(() => setSavedToast(null), 1800);
+    try {
+      setErr(null);
+      await invoke("notes_append_clip", {
+        text,
+        sourceHint:
+          provider === "gemini"
+            ? `Gemini (${customModel.trim() || geminiModel})`
+            : `Ollama (${ollamaModel})`,
+      });
+      setSavedToast("Saved reply to inbox.md");
+      setTimeout(() => setSavedToast(null), 1800);
+    } catch (e) {
+      const msg = typeof e === "object" && e && "message" in e ? String((e as { message: string }).message) : String(e);
+      setErr(`Could not save note: ${msg}`);
+    }
   }
 
   const activeModelLabel =

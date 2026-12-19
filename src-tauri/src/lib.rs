@@ -16,7 +16,8 @@ use tauri::{
     tray::TrayIconBuilder,
     AppHandle, Emitter, Manager, State,
 };
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_notification::NotificationExt;
 
 use crate::ai::{AiController, ChatMessage, OllamaStatus};
 use crate::db::{AppSettings, AppSettingsPatch, DbState, DockEdge, MusicPlaylist};
@@ -31,8 +32,8 @@ use crate::focus::{
     FocusRuleInput, FocusRuleKind, FocusState, ScreenRegion, ScreenshotResult,
 };
 use crate::music::{
-    download_track_permanently, list_downloaded_tracks, MusicController, PlaybackState, TrackKind,
-    TrackResult,
+    download_track_permanently, list_downloaded_tracks, strip_verbatim_prefix, MusicController,
+    PlaybackState, TrackKind, TrackResult,
 };
 use crate::notes::{
     append_clip, delete_note, list_markdown_notes, read_clipboard_text, read_note, write_note,
@@ -44,17 +45,30 @@ use crate::window::{
     WindowState,
 };
 
+fn clean_dir_input(raw: &str) -> Option<PathBuf> {
+    let cleaned = raw.trim().trim_matches('"').trim();
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(cleaned))
+    }
+}
+
 fn resolve_notes_root(
     app: &AppHandle,
     db: &DbState,
     override_dir: Option<String>,
 ) -> Result<PathBuf, AppError> {
-    if let Some(d) = override_dir.filter(|s| !s.trim().is_empty()) {
-        return Ok(PathBuf::from(d));
+    if let Some(p) = override_dir.as_deref().and_then(clean_dir_input) {
+        return Ok(p);
     }
     let settings = db.get_settings()?;
-    if let Some(d) = settings.notes_vault_dir {
-        return Ok(PathBuf::from(d));
+    if let Some(p) = settings
+        .notes_vault_dir
+        .as_deref()
+        .and_then(clean_dir_input)
+    {
+        return Ok(p);
     }
     let docs = app
         .path()
@@ -68,12 +82,12 @@ fn resolve_screenshot_root(
     db: &DbState,
     override_dir: Option<String>,
 ) -> Result<PathBuf, AppError> {
-    if let Some(d) = override_dir.filter(|s| !s.trim().is_empty()) {
-        return Ok(PathBuf::from(d));
+    if let Some(p) = override_dir.as_deref().and_then(clean_dir_input) {
+        return Ok(p);
     }
     let settings = db.get_settings()?;
-    if let Some(d) = settings.screenshot_dir {
-        return Ok(PathBuf::from(d));
+    if let Some(p) = settings.screenshot_dir.as_deref().and_then(clean_dir_input) {
+        return Ok(p);
     }
     let pics = app
         .path()
@@ -87,12 +101,16 @@ fn resolve_music_download_root(
     db: &DbState,
     override_dir: Option<String>,
 ) -> Result<PathBuf, AppError> {
-    if let Some(d) = override_dir.filter(|s| !s.trim().is_empty()) {
-        return Ok(PathBuf::from(d));
+    if let Some(p) = override_dir.as_deref().and_then(clean_dir_input) {
+        return Ok(p);
     }
     let settings = db.get_settings()?;
-    if let Some(d) = settings.music_download_dir {
-        return Ok(PathBuf::from(d));
+    if let Some(p) = settings
+        .music_download_dir
+        .as_deref()
+        .and_then(clean_dir_input)
+    {
+        return Ok(p);
     }
     let audio = app
         .path()
@@ -215,12 +233,52 @@ fn notes_append_clip(
 ) -> Result<NoteMeta, AppError> {
     let root = resolve_notes_root(&app, &db, None)?;
     let settings = db.get_settings()?;
-    append_clip(
+    let meta = append_clip(
         &root,
         &settings.inbox_note_filename,
         &text,
         source_hint.as_deref(),
-    )
+    )?;
+    let preview: String = text.trim().chars().take(80).collect();
+    let _ = app.emit(
+        "notes-clip-saved",
+        NoteClipEvent {
+            path: meta.path.clone(),
+            preview,
+            saved_at_unix: meta.updated_at_unix,
+        },
+    );
+    Ok(meta)
+}
+
+#[tauri::command]
+fn notes_get_vault_path(app: AppHandle, db: State<'_, DbState>) -> Result<String, AppError> {
+    let root = resolve_notes_root(&app, &db, None)?;
+    let canon = crate::notes::ensure_canonical_root(&root)?;
+    Ok(strip_verbatim_prefix(&canon).to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn notes_open_folder(app: AppHandle, db: State<'_, DbState>) -> Result<(), AppError> {
+    let root = resolve_notes_root(&app, &db, None)?;
+    let canon = crate::notes::ensure_canonical_root(&root)?;
+    let display = strip_verbatim_prefix(&canon);
+    #[cfg(target_os = "windows")]
+    {
+        use std::process::{Command, Stdio};
+        Command::new("explorer.exe")
+            .arg(display)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| AppError::Io(format!("Failed to open notes folder: {e}")))?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = display;
+    }
+    Ok(())
 }
 
 // --- Phase 2: Timer ---
@@ -878,32 +936,59 @@ pub fn run() {
                     if event.state() != ShortcutState::Pressed {
                         return;
                     }
-                    let sc = shortcut.to_string().to_lowercase();
-                    if sc.contains("shift") && sc.contains("keys") {
-                        if let Ok(clip) = read_clipboard_text() {
-                            let db = app.state::<DbState>();
-                            if let Ok(root) = resolve_notes_root(app, &db, None) {
-                                if let Ok(settings) = db.get_settings() {
-                                    if let Ok(meta) = append_clip(
+                    let clip_sc: Option<Shortcut> = "CommandOrControl+Shift+S".parse().ok();
+                    let toggle_sc: Option<Shortcut> = "CommandOrControl+Alt+Space".parse().ok();
+                    if clip_sc.as_ref() == Some(shortcut) {
+                        match read_clipboard_text() {
+                            Ok(clip) if !clip.trim().is_empty() => {
+                                let db = app.state::<DbState>();
+                                let save_res = resolve_notes_root(app, &db, None).and_then(|root| {
+                                    let settings = db.get_settings()?;
+                                    append_clip(
                                         &root,
                                         &settings.inbox_note_filename,
                                         &clip,
                                         Some("Clipboard Clip"),
-                                    ) {
-                                        let preview: String = clip.chars().take(80).collect();
+                                    )
+                                });
+                                match save_res {
+                                    Ok(meta) => {
+                                        let preview: String = clip.trim().chars().take(80).collect();
                                         let _ = app.emit(
                                             "notes-clip-saved",
                                             NoteClipEvent {
                                                 path: meta.path,
-                                                preview,
+                                                preview: preview.clone(),
                                                 saved_at_unix: meta.updated_at_unix,
                                             },
                                         );
+                                        let _ = app
+                                            .notification()
+                                            .builder()
+                                            .title("Tree — Note Saved")
+                                            .body(format!("Clipped: {preview}"))
+                                            .show();
+                                    }
+                                    Err(e) => {
+                                        let _ = app
+                                            .notification()
+                                            .builder()
+                                            .title("Tree — Note Save Failed")
+                                            .body(e.to_string())
+                                            .show();
                                     }
                                 }
                             }
+                            _ => {
+                                let _ = app
+                                    .notification()
+                                    .builder()
+                                    .title("Tree — Clipboard Empty")
+                                    .body("Press Ctrl+C to copy text first, then Ctrl+Shift+S to save.")
+                                    .show();
+                            }
                         }
-                    } else if sc.contains("alt") && sc.contains("space") {
+                    } else if toggle_sc.as_ref() == Some(shortcut) {
                         if let Some(win) = app.get_webview_window("main") {
                             if win.is_visible().unwrap_or(true) {
                                 let _ = win.hide();
@@ -940,8 +1025,12 @@ pub fn run() {
             app.manage(AiController::new());
             app.manage(http_client);
 
-            let _ = app.global_shortcut().register("CommandOrControl+Shift+S");
-            let _ = app.global_shortcut().register("CommandOrControl+Alt+Space");
+            if let Err(e) = app.global_shortcut().register("CommandOrControl+Shift+S") {
+                eprintln!("Tree clip hotkey registration failed: {e}");
+            }
+            if let Err(e) = app.global_shortcut().register("CommandOrControl+Alt+Space") {
+                eprintln!("Tree toggle hotkey registration failed: {e}");
+            }
 
             if let Some(win) = app.get_webview_window("main") {
                 let _ = apply_window_dock(&win, initial_edge, false, None);
@@ -962,6 +1051,8 @@ pub fn run() {
             notes_write,
             notes_delete,
             notes_append_clip,
+            notes_get_vault_path,
+            notes_open_folder,
             timer_start,
             timer_pause,
             timer_resume,
