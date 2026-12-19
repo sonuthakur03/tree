@@ -320,36 +320,131 @@ export function App() {
 
   return (
     <div
-      className={`relative flex h-full w-full flex-col overflow-hidden border border-[var(--border-warm)] bg-[var(--bg-shell)] text-[var(--text-main)] shadow-xl transition-colors duration-200 ${
+      className={`tree-canvas-bg relative flex h-full w-full flex-col overflow-hidden border border-[var(--border-warm)] text-[var(--text-main)] shadow-xl transition-colors duration-200 ${
         isRight ? "rounded-l-[28px] border-r-0" : "rounded-r-[28px] border-l-0"
       }`}
     >
-      {/* Moving Ambient Botanical Shapes Background (works in Light & Dark) */}
+      {/* Layered Botanical Wallpaper & Moving Ambient Shapes (Light & Dark) */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-        <div className="shape-drift-1 absolute -top-10 -left-10 h-48 w-48 rounded-full bg-[var(--bg-peach)] opacity-60 blur-2xl" />
-        <div className="shape-drift-2 absolute top-48 -right-12 h-52 w-52 rounded-full bg-[var(--bg-mint)] opacity-60 blur-2xl" />
-        <div className="shape-drift-1 absolute -bottom-12 left-6 h-48 w-48 rounded-full bg-[var(--bg-lavender)] opacity-55 blur-2xl" />
-
-        {/* Soft geometric drifting shapes */}
+        {/* Bottom-right layered organic botanical waves + sprouting leaf silhouette */}
         <svg
-          className="shape-drift-3 absolute top-44 right-6 h-20 w-20 text-[var(--accent-primary)] opacity-15"
-          viewBox="0 0 80 80"
+          className="absolute right-0 bottom-0 h-64 w-72 opacity-50 dark:opacity-35"
+          viewBox="0 0 288 256"
           fill="none"
         >
-          <circle cx="40" cy="40" r="24" stroke="currentColor" strokeWidth="2.5" strokeDasharray="6 6" />
-          <path d="M24 52C32 38 42 28 56 20" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M35 38C28 33 29 24 37 23C42 27 41 34 35 38Z" fill="currentColor" />
+          <path
+            d="M40 256C58 190 120 156 184 148C226 142 260 118 288 76V256H40Z"
+            fill="var(--bg-mint)"
+          />
+          <path
+            d="M118 256C136 210 184 188 232 182C258 179 274 166 288 148V256H118Z"
+            fill="var(--accent-primary)"
+            fillOpacity="0.16"
+          />
+          {/* Stylized botanical branch */}
+          <g className="shape-drift-2" style={{ transformOrigin: "235px 245px" }}>
+            <path
+              d="M236 250C226 206 206 168 174 128"
+              stroke="var(--accent-primary)"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeOpacity="0.5"
+            />
+            <path
+              d="M214 196C188 194 176 178 182 162C200 166 212 178 214 196Z"
+              fill="var(--accent-primary)"
+              fillOpacity="0.32"
+            />
+            <path
+              d="M216 196C240 184 252 166 244 150C228 158 218 174 216 196Z"
+              fill="var(--accent-primary)"
+              fillOpacity="0.28"
+            />
+            <path
+              d="M194 158C168 154 158 138 164 122C182 128 192 140 194 158Z"
+              fill="var(--accent-primary)"
+              fillOpacity="0.36"
+            />
+            <path
+              d="M195 156C216 144 226 126 218 110C202 120 194 136 195 156Z"
+              fill="var(--accent-primary)"
+              fillOpacity="0.26"
+            />
+            <circle cx="170" cy="120" r="6" fill="var(--accent-warm)" fillOpacity="0.48" />
+          </g>
         </svg>
 
+        {/* Bottom-left abstract pastel arch & floating shapes */}
         <svg
-          className="shape-drift-2 absolute bottom-20 left-3 h-20 w-24 text-[var(--accent-warm)] opacity-15"
-          viewBox="0 0 96 80"
+          className="shape-drift-1 absolute -bottom-6 -left-6 h-48 w-52 opacity-55 dark:opacity-35"
+          viewBox="0 0 210 192"
           fill="none"
         >
-          <rect x="14" y="18" width="24" height="24" rx="8" stroke="currentColor" strokeWidth="2" />
-          <circle cx="66" cy="46" r="14" fill="currentColor" fillOpacity="0.35" />
-          <circle cx="28" cy="64" r="4" fill="currentColor" />
+          <path
+            d="M0 192V84C36 74 78 88 102 122C122 150 148 164 194 192H0Z"
+            fill="var(--bg-lavender)"
+          />
+          <rect
+            x="28"
+            y="38"
+            width="42"
+            height="42"
+            rx="14"
+            transform="rotate(-14 28 38)"
+            stroke="var(--accent-warm)"
+            strokeWidth="2.5"
+            strokeOpacity="0.55"
+          />
+          <circle cx="114" cy="76" r="18" fill="var(--bg-butter)" stroke="var(--accent-warm)" strokeWidth="1.5" strokeOpacity="0.45" />
+          <circle cx="72" cy="112" r="7" fill="var(--accent-warm)" fillOpacity="0.4" />
         </svg>
+
+        {/* Mid-right spinning dotted halo + sun shape (well below nav bar) */}
+        <svg
+          className="shape-drift-3 absolute top-44 -right-5 h-28 w-28 opacity-40 dark:opacity-30"
+          viewBox="0 0 112 112"
+          fill="none"
+        >
+          <circle
+            cx="56"
+            cy="56"
+            r="42"
+            stroke="var(--accent-primary)"
+            strokeWidth="2.5"
+            strokeDasharray="7 8"
+          />
+          <circle cx="56" cy="56" r="22" fill="var(--bg-butter)" stroke="var(--accent-warm)" strokeWidth="2" strokeOpacity="0.55" />
+          <circle cx="24" cy="28" r="5" fill="var(--accent-primary)" fillOpacity="0.55" />
+        </svg>
+
+        {/* Mid-left gentle floating organic pebble */}
+        <svg
+          className="shape-float absolute top-[54%] -left-5 h-28 w-24 opacity-45 dark:opacity-30"
+          viewBox="0 0 96 112"
+          fill="none"
+        >
+          <path
+            d="M12 18C44 6 82 26 78 60C74 92 40 108 16 96C-6 84 -10 26 12 18Z"
+            fill="var(--bg-peach)"
+          />
+          <circle cx="48" cy="48" r="8" fill="var(--accent-warm)" fillOpacity="0.35" />
+          <circle cx="62" cy="70" r="4" fill="var(--accent-primary)" fillOpacity="0.45" />
+        </svg>
+
+        {/* Floating ambient mini bubbles across canvas */}
+        <span className="shape-float absolute top-[68%] left-[44%] h-4 w-4 rounded-full border border-[var(--accent-primary)]/40 bg-[var(--bg-mint)]/70" />
+        <span
+          className="shape-drift-3 absolute top-[76%] left-[28%] h-6 w-6 rounded-full border border-[var(--accent-warm)]/35 bg-[var(--bg-peach)]/65"
+          style={{ animationDelay: "1.4s" }}
+        />
+        <span
+          className="shape-float absolute top-[82%] right-[32%] h-5 w-5 rounded-full border border-[var(--accent-primary)]/35 bg-[var(--bg-lavender)]/75"
+          style={{ animationDelay: "2.2s" }}
+        />
+        <span
+          className="shape-drift-2 absolute top-[38%] left-[48%] h-3 w-3 rounded-full bg-[var(--accent-warm)]/35"
+          style={{ animationDelay: "0.8s" }}
+        />
       </div>
 
       {/* Top Draggable Header (generous 36px+ click targets) */}

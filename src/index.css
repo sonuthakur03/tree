@@ -85,30 +85,59 @@ button:focus-visible {
   animation: panelSlideIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.tree-canvas-bg {
+  background-color: var(--bg-shell);
+  background-image:
+    radial-gradient(circle at 12% 14%, rgba(253, 210, 184, 0.55) 0%, transparent 42%),
+    radial-gradient(circle at 88% 42%, rgba(182, 233, 204, 0.5) 0%, transparent 46%),
+    radial-gradient(circle at 20% 88%, rgba(221, 206, 255, 0.55) 0%, transparent 44%),
+    radial-gradient(rgba(23, 43, 36, 0.065) 1.1px, transparent 1.1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 20px 20px;
+}
+
+.dark .tree-canvas-bg {
+  background-color: var(--bg-shell);
+  background-image:
+    radial-gradient(circle at 12% 14%, rgba(92, 48, 36, 0.5) 0%, transparent 45%),
+    radial-gradient(circle at 88% 42%, rgba(27, 74, 53, 0.55) 0%, transparent 48%),
+    radial-gradient(circle at 20% 88%, rgba(56, 44, 96, 0.5) 0%, transparent 46%),
+    radial-gradient(rgba(234, 243, 237, 0.07) 1.1px, transparent 1.1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 20px 20px;
+}
+
 @keyframes driftOne {
   0%, 100% {
-    transform: translate(0px, 0px) scale(1) rotate(0deg);
+    transform: translate3d(0px, 0px, 0) scale(1) rotate(0deg);
   }
   50% {
-    transform: translate(18px, 14px) scale(1.08) rotate(12deg);
+    transform: translate3d(18px, 14px, 0) scale(1.06) rotate(10deg);
   }
 }
 
 @keyframes driftTwo {
   0%, 100% {
-    transform: translate(0px, 0px) scale(1) rotate(0deg);
+    transform: translate3d(0px, 0px, 0) scale(1) rotate(0deg);
   }
   50% {
-    transform: translate(-16px, -20px) scale(1.06) rotate(-14deg);
+    transform: translate3d(-14px, -18px, 0) scale(1.05) rotate(-12deg);
   }
 }
 
 @keyframes driftThree {
   0%, 100% {
-    transform: translate(0px, 0px) rotate(0deg);
+    transform: translate3d(0px, 0px, 0) rotate(0deg);
   }
   50% {
-    transform: translate(12px, -12px) rotate(18deg);
+    transform: translate3d(10px, -14px, 0) rotate(16deg);
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0px, -16px, 0);
   }
 }
 
@@ -121,7 +150,11 @@ button:focus-visible {
 }
 
 .shape-drift-3 {
-  animation: driftThree 11s ease-in-out infinite;
+  animation: driftThree 12s ease-in-out infinite;
+}
+
+.shape-float {
+  animation: floatSlow 9s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
